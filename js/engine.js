@@ -139,7 +139,7 @@
         }
 
         const pAge = age || (isLegend ? 22 : U.randInt(20, 31));
-        if (pAge <= 23 && !isForeign && !isLegend) {
+        if (!legendName && pAge <= 23 && !isForeign && !isLegend) {
             curr = U.clamp(curr, 2, 4);
         }
 
@@ -464,12 +464,34 @@
         if (Array.isArray(realData) && realData.length > 0) {
             return realData.slice(0, 35).map(([name, pos, birthYear, curr, pot, isForeign, isLegend]) => {
                 const age = Math.max(19, Math.min(44, S.currentYear - birthYear));
-                // Rebalance: foreign players cap around A- (11) good / A (12) max
-                let adjCurr = isForeign ? Math.min(12, Math.max(8, curr)) : Math.min(12, Math.max(2, curr - (curr >= 10 ? 1 : 0)));
-                let adjPot = isForeign ? Math.min(12, Math.max(adjCurr, pot)) : Math.min(14, Math.max(adjCurr, pot));
+                // Anti-inflation scaling: 김도영 is fixed at A+/S (13/14); others scaled down slightly
+                let adjCurr = curr;
+                let adjPot = pot;
+                if (name === '김도영') {
+                    adjCurr = 13; // A+
+                    adjPot = 14;  // S
+                } else if (isForeign) {
+                    adjCurr = Math.min(11, Math.max(8, curr - (curr >= 12 ? 1 : 0)));
+                    adjPot = Math.min(11, Math.max(adjCurr, pot - (pot >= 12 ? 1 : 0)));
+                } else {
+                    if (adjCurr >= 8) adjCurr -= 1;
+                    if (adjPot >= 11) adjPot -= 1;
+                    adjCurr = Math.min(12, Math.max(2, adjCurr));
+                    adjPot = Math.min(13, Math.max(adjCurr, adjPot));
+                }
                 const p = createPlayer(pos, age, adjCurr, adjPot, !!isForeign, false, !!isLegend, name, teamName);
                 p.salary = estimateSalary(adjCurr, !!isForeign);
-                p.contractYears = isForeign ? 1 : (age >= 34 ? 2 : U.randInt(1, 4));
+                if (isForeign) {
+                    p.contractYears = 1;
+                    p.retentionTeam = teamName;
+                } else if (age <= 24) {
+                    p.contractYears = 3;
+                    if (adjCurr <= 6) p.salary = 1;
+                } else if (age <= 32) {
+                    p.contractYears = 2;
+                } else {
+                    p.contractYears = 1;
+                }
                 // Real 2026-2027 FA contracts (game-balanced salaries)
                 const faOverrides = {
                     '구자욱': { years: 4, salary: 14 },
@@ -489,7 +511,6 @@
                     p.salary = faOverrides[name].salary;
                     p.isFA = true;
                 }
-                if (isForeign) p.retentionTeam = teamName;
                 return p;
             });
         }

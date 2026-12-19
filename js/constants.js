@@ -156,7 +156,7 @@
 
     root.BGM = root.BGM || {};
     root.BGM.C = {
-        VERSION: '1.0.0',
+        VERSION: '2.0.0',
         SUB_GRADES,
         POSITIONS,
         POS_WEIGHTS,

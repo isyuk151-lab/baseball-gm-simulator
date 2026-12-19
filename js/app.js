@@ -318,7 +318,7 @@
         S.myPeerId = 'local';
         $('start-modal').style.display = 'none';
         E.startNewWorld(true);
-        UI.toast(`${S.myTeamName} 단장님, v1.1 시즌을 시작합니다!`, 'success');
+        UI.toast(`${S.myTeamName} 단장님, v2.0 시즌을 시작합니다!`, 'success');
     }
 
     function hostMultiGame() {
