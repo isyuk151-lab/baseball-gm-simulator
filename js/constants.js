@@ -95,19 +95,15 @@
 
     const LEGEND_NAMES = [
         { name: "김도영", pos: "내야수" }, { name: "원태인", pos: "선발" }, { name: "구자욱", pos: "외야수" }, { name: "노시환", pos: "내야수" },
-        { name: "문동주", pos: "선발" }, { name: "곽빈", pos: "선발" }, { name: "양의지", pos: "포수" }, { name: "최정", pos: "내야수" },
-        { name: "박성한", pos: "내야수" }, { name: "강백호", pos: "내야수" }, { name: "고영표", pos: "선발" }, { name: "박영현", pos: "불펜" },
-        { name: "홍창기", pos: "외야수" }, { name: "문보경", pos: "내야수" }, { name: "박해민", pos: "외야수" }, { name: "오지환", pos: "내야수" },
-        { name: "김택연", pos: "불펜" }, { name: "손아섭", pos: "외야수" }, { name: "박건우", pos: "외야수" }, { name: "박민우", pos: "내야수" },
-        { name: "김주원", pos: "내야수" }, { name: "전준우", pos: "외야수" }, { name: "윤동희", pos: "외야수" }, { name: "정해영", pos: "불펜" },
-        { name: "나성범", pos: "외야수" }, { name: "송성문", pos: "내야수" }, { name: "안우진", pos: "선발" }, { name: "김혜성", pos: "내야수" },
-        { name: "이정후", pos: "외야수" }, { name: "황준서", pos: "선발" }, { name: "이승엽", pos: "내야수" }, { name: "이종범", pos: "내야수" },
-        { name: "선동열", pos: "불펜" }, { name: "최동원", pos: "선발" }, { name: "류현진", pos: "선발" }, { name: "김광현", pos: "선발" },
-        { name: "양현종", pos: "선발" }, { name: "오승환", pos: "불펜" }, { name: "이대호", pos: "내야수" }, { name: "최형우", pos: "외야수" },
-        { name: "김현수", pos: "외야수" }, { name: "박병호", pos: "내야수" }, { name: "박용택", pos: "외야수" }, { name: "정근우", pos: "내야수" },
-        { name: "이병규", pos: "외야수" }, { name: "정민태", pos: "선발" }, { name: "송진우", pos: "선발" }, { name: "임창용", pos: "불펜" },
-        { name: "김태균", pos: "내야수" }, { name: "양준혁", pos: "외야수" }, { name: "강민호", pos: "포수" }, { name: "박경완", pos: "포수" },
-        { name: "조인성", pos: "포수" }, { name: "배영수", pos: "선발" }, { name: "장종훈", pos: "내야수" }
+        { name: "문동주", pos: "선발" }, { name: "곽빈", pos: "선발" }, { name: "양의지", pos: "포수" }, { name: "안현민", pos: "외야수" },
+        { name: "김택연", pos: "불펜" }, { name: "박영현", pos: "불펜" }, { name: "김서현", pos: "불펜" }, { name: "정우주", pos: "선발" },
+        { name: "황준서", pos: "선발" }, { name: "배찬승", pos: "불펜" }, { name: "박준현", pos: "선발" }, { name: "김주원", pos: "내야수" },
+        { name: "문보경", pos: "내야수" }, { name: "김영웅", pos: "내야수" }, { name: "이재현", pos: "내야수" }, { name: "윤동희", pos: "외야수" },
+        { name: "문현빈", pos: "외야수" }, { name: "조병현", pos: "불펜" }, { name: "이의리", pos: "선발" }, { name: "소형준", pos: "선발" },
+        { name: "이승엽", pos: "내야수" }, { name: "이종범", pos: "내야수" }, { name: "선동열", pos: "불펜" }, { name: "최동원", pos: "선발" },
+        { name: "류현진", pos: "선발" }, { name: "김광현", pos: "선발" }, { name: "양현종", pos: "선발" }, { name: "오승환", pos: "불펜" },
+        { name: "이대호", pos: "내야수" }, { name: "이정후", pos: "외야수" }, { name: "김하성", pos: "내야수" }, { name: "김혜성", pos: "내야수" },
+        { name: "박병호", pos: "내야수" }, { name: "강백호", pos: "내야수" }, { name: "박성한", pos: "내야수" }, { name: "홍창기", pos: "외야수" }
     ];
 
     const MLB_CLUBS = [

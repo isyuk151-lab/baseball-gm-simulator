@@ -41,7 +41,6 @@
             hofCount,
             mlbCount,
             capBonus: Math.min(5, retiredCount * 1.0) + Math.min(3, hofCount * 0.5),
-            growthBonus: Math.min(0.06, hofCount * 0.01 + retiredCount * 0.01),
             expBonus: mlbCount * 2,
             legendBonusChance: Math.min(0.10, mlbCount * 0.01)
         };
@@ -51,8 +50,35 @@
         const info = C.TEAM_MARKET_SIZES[teamName] || { baseCap: 100 };
         const legacy = getTeamLegacyBonuses(teamName);
         const penalty = S.teamLastSeasonCapPenaltyMap[teamName] || 0;
-        const bonus = (teamName === S.myTeamName ? S.playoffCapBonus : 0) + legacy.capBonus;
-        return Math.max(60, Math.round(info.baseCap + bonus - penalty));
+        const tokenBonus = Number(S.tokenCapBonusMap[teamName]) || 0;
+        const bonus = (teamName === S.myTeamName ? S.playoffCapBonus : 0) + legacy.capBonus + tokenBonus;
+        return Math.max(60, U.round1(info.baseCap + bonus - penalty));
+    }
+
+    function spendFaTokenForCap(teamName) {
+        const tokens = S.faTokensMap[teamName] || 0;
+        if (tokens < 1) return false;
+        S.faTokensMap[teamName] = tokens - 1;
+        S.tokenCapBonusMap[teamName] = U.round1((S.tokenCapBonusMap[teamName] || 0) + 0.5);
+        logMsg(`🪙 <b>[FA 토큰 사용]</b> ${teamName} 토큰 1개 → 샐러리캡 <b>+0.5억</b> 증액 (누적 +${S.tokenCapBonusMap[teamName].toFixed(1)}억)`);
+        if (root.BGM.Net) root.BGM.Net.broadcastGameState();
+        return true;
+    }
+
+    function signMultiYearExtension(teamName, playerId, years) {
+        const roster = S.allTeamRosters[teamName] || [];
+        const p = roster.find(x => x.id === playerId);
+        if (!p || p.isForeign || p.contractYears > 2 || p.age > 34) return false;
+        const extYears = U.clamp(Number(years) || 3, 2, 4);
+        const baseSal = estimateSalary(p.current, false);
+        const premium = Math.max(1, Math.round(baseSal * 0.25)); // 다년계약 프리미엄
+        const newSal = Math.max(p.salary + 1, baseSal + premium);
+        p.salary = newSal;
+        p.contractYears = extYears;
+        p.lastChangeReason = `📝 비FA 다년계약 (${extYears}년 연${newSal}억)`;
+        logMsg(`📝 <b>[비FA 다년계약]</b> ${teamName} <b>${p.name}</b> ${extYears}년 / 연 ${newSal}억 (프리미엄 포함)`);
+        if (root.BGM.Net) root.BGM.Net.broadcastGameState();
+        return true;
     }
 
     function grantGMExp(amount, reason) {
@@ -434,17 +460,31 @@
     }
 
     function generateInitialRoster(teamName) {
+        const realData = root.BGM.REAL_KBO_ROSTERS && root.BGM.REAL_KBO_ROSTERS[teamName];
+        if (Array.isArray(realData) && realData.length > 0) {
+            return realData.slice(0, 38).map(([name, pos, birthYear, curr, pot, isForeign, isLegend]) => {
+                const age = Math.max(19, Math.min(44, S.currentYear - birthYear));
+                // Rebalance: foreign players cap around A- (11) good / A (12) max
+                let adjCurr = isForeign ? Math.min(12, Math.max(8, curr)) : Math.min(12, Math.max(2, curr - (curr >= 10 ? 1 : 0)));
+                let adjPot = isForeign ? Math.min(12, Math.max(adjCurr, pot)) : Math.min(14, Math.max(adjCurr, pot));
+                const p = createPlayer(pos, age, adjCurr, adjPot, !!isForeign, false, !!isLegend, name, teamName);
+                p.salary = estimateSalary(adjCurr, !!isForeign);
+                p.contractYears = isForeign ? 1 : (age >= 34 ? 2 : U.randInt(1, 4));
+                if (isForeign) p.retentionTeam = teamName;
+                return p;
+            });
+        }
+        // Fallback if real roster missing
         const roster = [];
         const plan = [
-            { pos: '선발', count: 7 },
-            { pos: '불펜', count: 8 },
+            { pos: '선발', count: 6 },
+            { pos: '불펜', count: 7 },
             { pos: '포수', count: 3 },
             { pos: '내야수', count: 7 },
             { pos: '외야수', count: 6 }
         ];
         const sizeInfo = C.TEAM_MARKET_SIZES[teamName] || { minPw: 5.4, maxPw: 6.8 };
         const baseMid = (sizeInfo.minPw + sizeInfo.maxPw) / 2;
-
         plan.forEach(({ pos, count }) => {
             for (let i = 0; i < count; i++) {
                 const age = i < 2 ? U.randInt(25, 32) : (i === count - 1 ? U.randInt(19, 23) : U.randInt(22, 30));
@@ -453,46 +493,108 @@
                 roster.push(createPlayer(pos, age, curr, pot, false, false, false, '', teamName));
             }
         });
-
-        // 1 initial foreign pitcher or batter
-        const fPos = Math.random() < 0.5 ? '선발' : '외야수';
-        roster.push(createPlayer(fPos, U.randInt(26, 31), U.randInt(8, 11), U.randInt(9, 12), true, false, false, '', teamName));
-
-        // 1 legend / franchise star per team
-        const usedNames = new Set(Object.values(S.allTeamRosters).flat().map(p => p.name));
-        const availLegends = C.LEGEND_NAMES.filter(l => !usedNames.has(l.name));
-        if (availLegends.length > 0) {
-            const pick = U.pickRandom(availLegends);
-            const leg = createPlayer(pick.pos, U.randInt(22, 27), U.randInt(8, 10), U.randInt(12, 14), false, false, true, pick.name, teamName);
-            roster.push(leg);
-        }
-
         return roster;
     }
 
-    function generateMarketPool() {
-        const foreign = [];
-        for (let i = 0; i < 8; i++) {
-            const pos = i < 4 ? '선발' : (i === 4 ? '불펜' : U.pickRandom(['내야수', '외야수']));
-            const curr = U.randInt(7, 12);
-            const pot = U.clamp(curr + U.randInt(0, 2), curr, 14);
-            foreign.push(createPlayer(pos, U.randInt(25, 32), curr, pot, true, false, false, ''));
+    function attachScoutingRange(p) {
+        if (!p) return p;
+        const pot = U.clamp(Number(p.potential) || 6, 1, 15);
+        // Generational talents (legend or S/S+ potential) get a narrower scouting uncertainty band!
+        let minSpread, maxSpread;
+        if (p.isLegend || pot >= 13) {
+            minSpread = U.randInt(0, 1);
+            maxSpread = U.randInt(0, 1);
+        } else if (pot >= 11) {
+            minSpread = U.randInt(1, 2);
+            maxSpread = U.randInt(0, 1);
+        } else {
+            minSpread = U.randInt(1, 3);
+            maxSpread = U.randInt(1, 3);
         }
+        p.scoutPotMin = U.clamp(pot - minSpread, Math.max(1, p.current), 15);
+        p.scoutPotMax = U.clamp(pot + maxSpread, p.scoutPotMin, 15);
+        p.scoutTier = (p.isLegend || pot >= 13) ? 'elite' : 'normal';
+        return p;
+    }
+
+    function buildFaTurnQueue() {
+        const humans = marketHumanOrder();
+        const tickets = [];
+        humans.forEach(t => {
+            tickets.push(t, t, t); // 3 tickets per player
+        });
+        // Fisher-Yates shuffle -> e.g. [키움, 키움, 롯데, 두산, 두산, 롯데]
+        for (let i = tickets.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            const tmp = tickets[i];
+            tickets[i] = tickets[j];
+            tickets[j] = tmp;
+        }
+        S.faTurnQueue = tickets;
+    }
+
+    function buildForeignTurnQueue() {
+        const humans = marketHumanOrder();
+        const tickets = [];
+        humans.forEach(t => { tickets.push(t, t); }); // 2 tickets per human player
+        for (let i = tickets.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            const tmp = tickets[i];
+            tickets[i] = tickets[j];
+            tickets[j] = tmp;
+        }
+        S.foreignTurnQueue = tickets;
+    }
+
+    function generateMarketPool() {
+        // Keep existing retained foreign players released at offseason
+        const retained = (S.marketPool && Array.isArray(S.marketPool.foreign))
+            ? S.marketPool.foreign.filter(p => p && p.retentionTeam)
+            : [];
+        const foreign = [...retained];
+        while (foreign.length < 10) {
+            const pos = foreign.length % 3 === 0 ? '외야수' : (foreign.length % 4 === 0 ? '내야수' : (foreign.length % 5 === 0 ? '불펜' : '선발'));
+            // A- (11) is good foreign ace, A (12) is near max!
+            const roll = Math.random();
+            const curr = roll < 0.08 ? 12 : (roll < 0.35 ? 11 : (roll < 0.75 ? 10 : 9));
+            const pot = Math.min(12, curr + (curr < 12 && Math.random() < 0.3 ? 1 : 0));
+            foreign.push(createPlayer(pos, U.randInt(25, 31), curr, pot, true, false, false, ''));
+        }
+
+        // Keep real FAs from contract expirations; avoid generic filler FAs.
         const fa = [];
         const existingFA = (S.marketPool && Array.isArray(S.marketPool.fa)) ? S.marketPool.fa : [];
         existingFA.forEach(p => fa.push(U.ensurePlayerFields(p)));
-        while (fa.length < 10) {
+
+        // Very rare special origin spawns: 독립야구 출신 or 해외 리턴
+        if (Math.random() < 0.25) {
             const pos = U.pickRandom(C.POSITIONS);
-            const curr = U.randInt(6, 11);
-            const pot = U.clamp(curr + U.randInt(0, 2), curr, 13);
-            const p = createPlayer(pos, U.randInt(28, 34), curr, pot, false, true, false, '');
+            const p = createPlayer(pos, U.randInt(24, 28), U.randInt(5, 7), U.randInt(7, 9), false, true, false, '');
+            p.isIndy = true;
             p.faMarketYears = 1;
+            p.salary = Math.max(1, Math.min(3, p.salary));
+            p.lastChangeReason = '🌿 독립야구 출신 FA';
             fa.push(p);
         }
+        if (Math.random() < 0.16) {
+            const pos = U.pickRandom(C.POSITIONS);
+            const p = createPlayer(pos, U.randInt(29, 34), U.randInt(8, 10), U.randInt(9, 11), false, true, false, '');
+            p.hasMLBBadge = true;
+            p.isMLBReturn = true;
+            p.mlbClub = U.pickRandom(C.MLB_CLUBS);
+            p.postedMLBYears = U.randInt(1, 4);
+            p.faMarketYears = 1;
+            grantPlayerExp(p, 200);
+            p.lastChangeReason = '✈️ 해외리그 리턴 FA';
+            fa.push(p);
+        }
+
         S.marketPool = {
-            foreign: foreign.slice(0, 8),
-            fa: fa.slice(0, 10)
+            foreign: foreign.slice(0, 14),
+            fa: fa.slice(0, 14)
         };
+        buildFaTurnQueue();
+        buildForeignTurnQueue();
     }
 
     function startNewWorld(isSingle) {
@@ -741,7 +843,10 @@
         if (root.BGM.UI && root.BGM.UI.playChimeSound) root.BGM.UI.playChimeSound();
         if (root.BGM.Net) root.BGM.Net.resetAllReadies();
 
-        C.KBO_TEAMS.forEach(t => autoAssignFirstTierForTeam(t));
+        C.KBO_TEAMS.forEach(t => {
+            autoFillMissingPlayersForTeam(t);
+            autoAssignFirstTierForTeam(t);
+        });
         processQuarterlyGrowth(qNum);
         accrueWar();
 
@@ -801,6 +906,70 @@
                 if (p.tier === 1) grantPlayerExp(p, amount);
             });
         });
+    }
+
+    function computeSeasonAwards() {
+        const allTier1 = [];
+        C.KBO_TEAMS.forEach(team => {
+            (S.allTeamRosters[team] || []).forEach(p => {
+                if (p.tier === 1) allTier1.push({ p, team });
+            });
+        });
+        if (allTier1.length === 0) return null;
+
+        const byWar = (a, b) => (b.p.warSeasonRaw || 0) - (a.p.warSeasonRaw || 0);
+        const topItem = [...allTier1].sort(byWar)[0];
+
+        // Rookie of the year: age <= 23 or first 2 years tenure
+        const rookies = allTier1
+            .filter(({ p }) => p.age <= 23 && (p.teamTenure || 1) <= 2 && !p.isForeign)
+            .sort(byWar);
+        const royItem = rookies[0] || null;
+
+        // Golden Gloves by position (including pitcher split: 선발/불펜)
+        const ggPositions = ['선발', '불펜', '포수', '내야수', '외야수'];
+        const goldenGloves = ggPositions.map(pos => {
+            const best = allTier1.filter(({ p }) => p.position === pos).sort(byWar)[0];
+            if (best) best.p.ggWins = (best.p.ggWins || 0) + 1;
+            return best ? {
+                position: pos,
+                name: best.p.name,
+                team: best.team,
+                war: U.round1(best.p.warSeasonRaw || 0),
+                expLevel: best.p.expLevel || 1
+            } : null;
+        }).filter(Boolean);
+
+        const awardRecord = {
+            year: S.currentYear,
+            mvp: topItem ? {
+                name: topItem.p.name,
+                team: topItem.team,
+                position: topItem.p.position,
+                war: U.round1(topItem.p.warSeasonRaw || 0),
+                expLevel: topItem.p.expLevel || 1
+            } : null,
+            roy: royItem ? {
+                name: royItem.p.name,
+                team: royItem.team,
+                position: royItem.p.position,
+                war: U.round1(royItem.p.warSeasonRaw || 0),
+                expLevel: royItem.p.expLevel || 1
+            } : null,
+            goldenGloves
+        };
+
+        if (!Array.isArray(S.awardsHistory)) S.awardsHistory = [];
+        S.awardsHistory = S.awardsHistory.filter(a => a.year !== S.currentYear);
+        S.awardsHistory.unshift(awardRecord);
+
+        if (awardRecord.mvp) {
+            logMsg(`🏆 <b>[${S.currentYear} 정규시즌 MVP]</b> ${awardRecord.mvp.team} <b>${awardRecord.mvp.name}</b> (${awardRecord.mvp.position}, WAR ${awardRecord.mvp.war.toFixed(1)})`);
+        }
+        if (awardRecord.roy) {
+            logMsg(`🌟 <b>[${S.currentYear} 신인왕]</b> ${awardRecord.roy.team} <b>${awardRecord.roy.name}</b> (${awardRecord.roy.position}, WAR ${awardRecord.roy.war.toFixed(1)})`);
+        }
+        return awardRecord;
     }
 
     function advancePostseason() {
@@ -910,6 +1079,7 @@
                 const legacy = getTeamLegacyBonuses(S.myTeamName);
                 if (legacy.expBonus > 0) grantGMExp(legacy.expBonus, 'MLB 출신 레거시 노하우 보너스');
 
+                computeSeasonAwards();
                 S.phase = 'OFFSEASON_READY';
             }
         }
@@ -948,12 +1118,13 @@
     function generateCPUTradeProposals() {
         if (!S.isHost) return;
         S.tradeProposalsMap = {};
-        const humanTeams = S.playersInRoom.length > 0 ? S.playersInRoom.map(p => p.teamName) : [S.myTeamName];
+        const humanTeams = new Set(S.playersInRoom.length > 0 ? S.playersInRoom.map(p => p.teamName) : [S.myTeamName]);
 
         humanTeams.forEach(myTeam => {
             const myPool = (S.allTeamRosters[myTeam] || []).filter(isTradeable);
             const proposals = [];
-            const otherTeams = C.KBO_TEAMS.filter(t => t !== myTeam);
+            // Never include other human players' teams in AI trade proposals
+            const otherTeams = C.KBO_TEAMS.filter(t => !humanTeams.has(t));
 
             for (let i = 0; i < 5 && myPool.length > 0; i++) {
                 const targetTeam = U.pickRandom(otherTeams);
@@ -1023,8 +1194,10 @@
         if (!myP || !isTradeable(myP)) return [];
 
         const myVal = calculateTradeValue(myP);
+        const humanTeams = new Set(S.playersInRoom.length > 0 ? S.playersInRoom.map(p => p.teamName) : [S.myTeamName]);
         const offers = [];
-        C.KBO_TEAMS.filter(t => t !== S.myTeamName).forEach(team => {
+        // Exclude ALL human player teams so player-owned players never appear as options!
+        C.KBO_TEAMS.filter(t => !humanTeams.has(t)).forEach(team => {
             const aiPool = (S.allTeamRosters[team] || []).filter(isTradeable);
             if (aiPool.length === 0) return;
 
@@ -1094,20 +1267,25 @@
     }
 
     function getMarketTurnTeam(type) {
-        const order = marketHumanOrder();
+        const queue = type === 'fa' ? S.faTurnQueue : S.foreignTurnQueue;
+        const maxSign = type === 'fa' ? 3 : 2;
+        if (!Array.isArray(queue) || queue.length === 0) {
+            if (type === 'fa') buildFaTurnQueue();
+            else buildForeignTurnQueue();
+        }
+        const activeQ = type === 'fa' ? S.faTurnQueue : S.foreignTurnQueue;
         const passed = S.marketPassedMap[type] || {};
-        for (let i = 0; i < order.length; i++) {
-            const t = order[(S.marketTurnIdx[type] + i) % order.length];
-            const signed = type === 'foreign' ? (S.foreignSignedCountMap[t] || 0) : (S.faSignedCountMap[t] || 0);
-            const max = type === 'foreign' ? 2 : 3;
-            if (!passed[t] && signed < max) return t;
+        const start = S.marketTurnIdx[type] || 0;
+        for (let i = start; i < activeQ.length; i++) {
+            const t = activeQ[i];
+            const signed = type === 'fa' ? (S.faSignedCountMap[t] || 0) : (S.foreignSignedCountMap[t] || 0);
+            if (!passed[t] && signed < maxSign) return t;
         }
         return null;
     }
 
     function advanceMarketTurn(type) {
-        const order = marketHumanOrder();
-        if (order.length > 0) S.marketTurnIdx[type] = ((S.marketTurnIdx[type] || 0) + 1) % order.length;
+        S.marketTurnIdx[type] = (S.marketTurnIdx[type] || 0) + 1;
     }
 
     function processMarketSign(teamName, marketType, playerId) {
@@ -1167,6 +1345,16 @@
                 p.teamTenure = (p.teamTenure || 1) + 1;
                 p.contractYears = Math.max(0, (Number(p.contractYears) || 1) - 1);
 
+                // Foreign players are released at season end WITH retention rights (보류권)
+                if (p.isForeign) {
+                    p.contractYears = 0;
+                    p.retentionTeam = team;
+                    const sal = estimateSalary(p.current, true);
+                    const options = [{ label: `보류권 재계약 (1년 ${sal}억)`, years: 1, salary: sal }];
+                    expiring.push({ playerId: p.id, name: p.name, position: p.position, age: p.age, current: p.current, potential: p.potential, expLevel: p.expLevel, isForeign: true, options, decided: false });
+                    return;
+                }
+
                 // MLB posting eligibility
                 const eligible = (!p.isForeign && !p.hasMLBBadge && p.current >= 12 &&
                     ((p.isLegend && p.teamTenure >= 5) || (!p.isLegend && p.teamTenure >= 7)));
@@ -1210,11 +1398,12 @@
             const pos = U.pickRandom(C.POSITIONS);
             const legObj = isLeg ? U.pickRandom(C.LEGEND_NAMES) : null;
             const age = U.randInt(19, 22);
-            const curr = isLeg ? U.randInt(4, 6) : U.randInt(2, 4);
-            const pot = isLeg ? U.randInt(12, 15) : U.randInt(7, 13);
+            const curr = isLeg ? U.randInt(3, 5) : U.randInt(2, 3);
+            const pot = isLeg ? U.randInt(11, 14) : U.randInt(6, 12);
             const p = createPlayer(legObj ? legObj.pos : pos, age, curr, pot, false, false, isLeg, legObj ? legObj.name : '', '');
             p.salary = 1;
             p.contractYears = 3;
+            attachScoutingRange(p);
             S.draftPool.push(p);
         }
 
@@ -1269,12 +1458,17 @@
             logMsg(`📝 <b>[재계약 완료]</b> ${teamName} <b>${p.name}</b> (${opt.label})`);
         } else if (p) {
             p.contractYears = 0;
-            if (!p.isForeign) {
+            if (p.isForeign) {
+                p.retentionTeam = teamName;
+                S.marketPool.foreign.push(p);
+                logMsg(`🌍 <b>[용병 보류권 해제]</b> ${teamName} ${p.name} (보류권 보유)`);
+            } else {
                 p.isFA = true;
                 p.faMarketYears = 1;
                 S.marketPool.fa.push(p);
+                S.faTokensMap[teamName] = (S.faTokensMap[teamName] || 0) + 1;
+                logMsg(`👋 <b>[FA 이적 시장 진출]</b> ${teamName} ${p.name} (🪙 FA 보상 토큰 +1 획득!)`);
             }
-            logMsg(`👋 <b>[계약 만료 방출]</b> ${teamName} ${p.name}`);
         }
         if (root.BGM.Net) root.BGM.Net.broadcastGameState();
     }
@@ -1388,34 +1582,27 @@
         return removed;
     }
 
-    function autoFillMissingPlayers() {
-        const count = S.emergencyRefillCountMap[S.myTeamName] || 0;
-        if (count >= 3) {
-            alert('시즌당 긴급 육성선수 보충은 최대 3회까지 가능합니다.');
-            return;
-        }
-        const roster = getMyRoster();
+    function autoFillMissingPlayersForTeam(teamName) {
+        const roster = S.allTeamRosters[teamName] || [];
         const minNeed = { '선발': 5, '불펜': 5, '포수': 2, '내야수': 5, '외야수': 4 };
         let added = 0;
         Object.entries(minNeed).forEach(([pos, need]) => {
             const have = roster.filter(p => p.position === pos).length;
             for (let i = have; i < need; i++) {
-                const p = createPlayer(pos, U.randInt(20, 23), 2, U.randInt(4, 7), false, false, false, '', S.myTeamName);
+                const p = createPlayer(pos, U.randInt(20, 23), 2, U.randInt(4, 7), false, false, false, '', teamName);
                 p.tier = 1;
                 roster.push(p);
                 added++;
             }
         });
-        if (added === 0) {
-            const p = createPlayer(U.pickRandom(C.POSITIONS), 20, 2, U.randInt(5, 8), false, false, false, '', S.myTeamName);
-            p.tier = 2;
-            roster.push(p);
-            added = 1;
+        return added;
+    }
+
+    function autoFillMissingPlayers() {
+        const added = autoFillMissingPlayersForTeam(S.myTeamName);
+        if (added > 0) {
+            logMsg(`🛠️ <b>[자동 보충]</b> ${S.myTeamName} 부족 포지션 육성선수 ${added}명 자동 충원`);
         }
-        S.emergencyRefillCountMap[S.myTeamName] = count + 1;
-        logMsg(`🛠️ <b>[긴급 보충]</b> ${S.myTeamName} 육성선수 ${added}명 충원 (${count + 1}/3회)`);
-        if (S.isHost && root.BGM.Net) root.BGM.Net.broadcastGameState();
-        else if (root.BGM.Net) root.BGM.Net.sendToHost({ type: 'ACTION_ROSTER_UPDATE', teamName: S.myTeamName, roster });
     }
 
     function findPlayerById(id) {
@@ -1436,6 +1623,8 @@
         getMyTotalSalary,
         getTeamLegacyBonuses,
         getEffectiveCap,
+        spendFaTokenForCap,
+        signMultiYearExtension,
         grantGMExp,
         syncPlayerExpDerived,
         grantPlayerExp,

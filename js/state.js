@@ -59,29 +59,33 @@
         marketTurnIdx: { foreign: 0, fa: 0 },
         standings: [],
         seasonHistory: [],
+        awardsHistory: [],
+        faTurnQueue: [],
+        foreignTurnQueue: [],
+        faTokensMap: {},
+        tokenCapBonusMap: {},
         psData: createInitialPsData(),
         logs: [],
-        chats: [],
 
         // UI State
         currentTab: 'roster',
+        currentAcqSubTab: 'foreign',
         currentPosFilter: 'ALL',
+        viewingTeamName: '',
         rosterSearchQuery: '',
-        rosterSortField: 'effective',
+        rosterSortField: 'current',
         rosterSortOrder: 'desc',
-        currentMarketType: 'foreign',
         myTradePosFilter: 'ALL',
         selectedMyTradePlayerId: null,
         currentTradeBlockOffers: [],
         warViewPos: 'ALL',       // ALL | pitcher | batter
-        warViewMetric: 'season', // season | career | exp
+        warViewMetric: 'season', // season | career
         warViewTeam: 'ALL',      // ALL | teamName
         warViewSearch: '',
         warViewLimit: 30,
         historySubTab: 'seasons',
         soundVolume: 0.4,
-        pipTab: 'alert',
-        latestAlert: '시즌을 시작할 준비가 되었습니다.'
+        theme: (typeof localStorage !== 'undefined' && localStorage.getItem('bgm_theme')) || 'light'
     };
 
     // ─── Pure Utility Helpers ───────────────────────────────────
@@ -270,6 +274,11 @@
             marketTurnIdx: State.marketTurnIdx,
             standings: State.standings,
             seasonHistory: State.seasonHistory,
+            awardsHistory: State.awardsHistory,
+            faTurnQueue: State.faTurnQueue,
+            foreignTurnQueue: State.foreignTurnQueue,
+            faTokensMap: State.faTokensMap,
+            tokenCapBonusMap: State.tokenCapBonusMap,
             playersInRoom: State.playersInRoom,
             psData: State.psData
         };
@@ -308,6 +317,11 @@
         State.marketTurnIdx = data.marketTurnIdx || { foreign: 0, fa: 0 };
         State.standings = Array.isArray(data.standings) ? data.standings : [];
         State.seasonHistory = Array.isArray(data.seasonHistory) ? data.seasonHistory : [];
+        State.awardsHistory = Array.isArray(data.awardsHistory) ? data.awardsHistory : [];
+        State.faTurnQueue = Array.isArray(data.faTurnQueue) ? data.faTurnQueue : [];
+        State.foreignTurnQueue = Array.isArray(data.foreignTurnQueue) ? data.foreignTurnQueue : [];
+        State.faTokensMap = data.faTokensMap || {};
+        State.tokenCapBonusMap = data.tokenCapBonusMap || {};
         if (Array.isArray(data.playersInRoom)) State.playersInRoom = data.playersInRoom;
         State.psData = data.psData || createInitialPsData();
 

@@ -1,4 +1,4 @@
-/* KBO GM Simulator v1.0 - App Controller, Event Handlers & Boot */
+/* KBO GM Simulator v1.1 - App Controller & Boot */
 (function (root) {
     const C = root.BGM.C;
     const U = root.BGM.U;
@@ -9,18 +9,67 @@
 
     const $ = id => document.getElementById(id);
 
-    // ─── Navigation & Filters ───────────────────────────────────
+    // ─── Primary Navigation (5 Tabs) ────────────────────────────
     function switchTab(tabId) {
         S.currentTab = tabId;
         document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
-        document.querySelectorAll('nav .nav-btn').forEach(btn => {
+        document.querySelectorAll('nav.main-nav .nav-btn').forEach(btn => {
             btn.classList.toggle('active', btn.dataset.tab === tabId);
         });
         const target = $(tabId);
         if (target) target.classList.add('active');
-        if (tabId === 'war') UI.renderWarRankings();
+        if (tabId === 'season' || tabId === 'leaderboard') UI.renderWarRankings();
         if (tabId === 'history') UI.renderHistory();
-        if (tabId === 'myTrade') UI.renderMyTradeBlock();
+        if (tabId === 'acquire') switchAcqSubTab(S.currentAcqSubTab || 'foreign');
+        if (tabId === 'settings') UI.renderThemeButtons();
+    }
+
+    function onRosterTeamChange(teamName) {
+        S.viewingTeamName = teamName || S.myTeamName;
+        UI.renderRoster();
+    }
+
+    function spendFaToken() {
+        if (!E.spendFaTokenForCap(S.myTeamName)) {
+            UI.toast('사용 가능한 FA 토큰이 없습니다.', 'warn');
+            return;
+        }
+        UI.toast('FA 토큰 1개 사용 → 샐러리캡 +0.5억 증액!', 'success');
+        UI.updateUI();
+    }
+
+    function signMultiYear(id) {
+        const yearsStr = prompt('비FA 다년계약 기간을 입력하세요 (2~4년, 연봉 프리미엄 +25% 적용):', '3');
+        if (!yearsStr) return;
+        const years = Number(yearsStr);
+        if (!years || years < 2 || years > 4) {
+            UI.toast('2~4년 사이로 입력해 주세요.', 'warn');
+            return;
+        }
+        if (E.signMultiYearExtension(S.myTeamName, id, years)) {
+            UI.toast(`비FA 다년계약(${years}년) 체결 완료!`, 'success');
+            UI.updateUI();
+        }
+    }
+
+    function switchAcqSubTab(sub) {
+        S.currentAcqSubTab = sub;
+        const map = {
+            foreign: 'acq-foreign-view',
+            fa: 'acq-fa-view',
+            aiTrade: 'acq-aiTrade-view',
+            myTrade: 'acq-myTrade-view',
+            offseason: 'acq-offseason-view'
+        };
+        Object.entries(map).forEach(([k, id]) => {
+            const el = $(id);
+            if (el) el.style.display = k === sub ? 'block' : 'none';
+            const btn = $(`acq-btn-${k}`);
+            if (btn) btn.classList.toggle('active', k === sub);
+        });
+        if (sub === 'foreign') UI.renderMarket('foreign');
+        if (sub === 'fa') UI.renderMarket('fa');
+        if (sub === 'myTrade') UI.renderMyTradeBlock();
     }
 
     function filterRoster(filter, btnEl) {
@@ -43,13 +92,6 @@
             S.rosterSortOrder = 'desc';
         }
         UI.renderRoster();
-    }
-
-    function switchMarket(type, btnEl) {
-        S.currentMarketType = type;
-        document.querySelectorAll('.market-btn').forEach(b => b.classList.remove('active'));
-        if (btnEl) btnEl.classList.add('active');
-        UI.renderMarket();
     }
 
     function filterMyTradeRoster(pos, btnEl) {
@@ -84,13 +126,28 @@
     }
 
     function setWarLimit(val) {
-        S.warViewLimit = Number(val) || 30;
+        S.warViewLimit = Number(val) || 20;
         UI.renderWarRankings();
     }
 
     function switchHistorySubTab(subTab) {
         S.historySubTab = subTab;
         UI.renderHistory();
+    }
+
+    // ─── Themes & Settings ──────────────────────────────────────
+    function setTheme(themeName) {
+        S.theme = themeName || 'light';
+        document.body.dataset.theme = S.theme;
+        try { localStorage.setItem('bgm_theme', S.theme); } catch (_) {}
+        UI.renderThemeButtons();
+        UI.toast(`테마 적용 완료!`, 'success');
+    }
+
+    function updateSoundVolume(val) {
+        S.soundVolume = U.clamp(Number(val) / 100, 0, 1);
+        const t = $('settings-sound-vol-text');
+        if (t) t.textContent = `${Math.round(S.soundVolume * 100)}%`;
     }
 
     // ─── Roster Actions ─────────────────────────────────────────
@@ -147,12 +204,6 @@
         syncRosterAfterEdit();
     }
 
-    function autoAssignFirstTier() {
-        E.autoAssignFirstTierForTeam(S.myTeamName);
-        UI.toast('실효 기량(능력+노련함) 기준으로 1군 28명을 최적화했습니다!', 'success');
-        syncRosterAfterEdit();
-    }
-
     function renamePlayer(id) {
         const found = E.findPlayerById(id);
         if (!found || found.team !== S.myTeamName) return;
@@ -163,15 +214,15 @@
         UI.openPlayerBioModal(id);
     }
 
-    // ─── Market / Trade / Offseason Actions ─────────────────────
-    function signMarketPlayer(id) {
-        if (S.isHost) E.processMarketSign(S.myTeamName, S.currentMarketType, id);
-        else Net.sendToHost({ type: 'ACTION_MARKET_SIGN', teamName: S.myTeamName, marketType: S.currentMarketType, playerId: id });
+    // ─── Market / Trade / Offseason ─────────────────────────────
+    function signMarketPlayer(type, id) {
+        if (S.isHost) E.processMarketSign(S.myTeamName, type, id);
+        else Net.sendToHost({ type: 'ACTION_MARKET_SIGN', teamName: S.myTeamName, marketType: type, playerId: id });
     }
 
-    function passMarket() {
-        if (S.isHost) E.processMarketPass(S.myTeamName, S.currentMarketType);
-        else Net.sendToHost({ type: 'ACTION_MARKET_PASS', teamName: S.myTeamName, marketType: S.currentMarketType });
+    function passMarket(type) {
+        if (S.isHost) E.processMarketPass(S.myTeamName, type);
+        else Net.sendToHost({ type: 'ACTION_MARKET_PASS', teamName: S.myTeamName, marketType: type });
     }
 
     function acceptTrade(tradeId) {
@@ -229,7 +280,7 @@
         else Net.sendToHost({ type: 'TOGGLE_READY', peerId: S.myPeerId, ready: S.mySeasonReady });
     }
 
-    // ─── Lobby & Session Actions ────────────────────────────────
+    // ─── Lobby & Session ────────────────────────────────────────
     function onSelectTeamChange() {
         const team = $('select-team')?.value || C.KBO_TEAMS[0];
         const info = C.TEAM_MARKET_SIZES[team];
@@ -246,7 +297,7 @@
         S.myPeerId = 'local';
         $('start-modal').style.display = 'none';
         E.startNewWorld(true);
-        UI.toast(`${S.myTeamName} 감독님, v1.0 시즌을 시작합니다!`, 'success');
+        UI.toast(`${S.myTeamName} 단장님, v1.1 시즌을 시작합니다!`, 'success');
     }
 
     function hostMultiGame() {
@@ -259,9 +310,7 @@
         });
     }
 
-    function showJoinInput() {
-        $('join-box').style.display = 'block';
-    }
+    function showJoinInput() { $('join-box').style.display = 'block'; }
 
     function joinMultiGame() {
         Net.initGuest(() => {
@@ -283,18 +332,18 @@
         navigator.clipboard.writeText(code).then(() => UI.toast('방 코드가 복사되었습니다!', 'success'));
     }
 
-    // ─── Save / Load / Cache Cleanup ────────────────────────────
+    // ─── Save / Load ────────────────────────────────────────────
     function saveGameFile() {
         const json = JSON.stringify(U.getFullGameStatePayload());
         const blob = new Blob([json], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `kbo_gm_v1_${S.myTeamName}_${S.currentYear}.json`;
+        a.download = `kbo_gm_${S.myTeamName}_${S.currentYear}.json`;
         document.body.appendChild(a);
         a.click();
         a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 1000); // memory leak fix!
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
         UI.toast('저장 파일(.json) 다운로드 완료!', 'success');
     }
 
@@ -311,7 +360,7 @@
                 const data = JSON.parse(reader.result);
                 U.migrateAndApplyState(data);
                 $('start-modal').style.display = 'none';
-                UI.appendLog(`📂 <b>[불러오기 완료]</b> ${S.currentYear}년 세이브를 v1.0 형식으로 자동 변환/로드했습니다.`);
+                UI.appendLog(`📂 <b>[불러오기 완료]</b> ${S.currentYear}년 세이브 로드 완료.`);
                 Net.broadcastGameState();
                 UI.toast('세이브 파일을 불러왔습니다!', 'success');
             } catch (e) {
@@ -323,17 +372,7 @@
         reader.readAsText(f);
     }
 
-    function clearGameCache() {
-        if (S.logs.length > 40) S.logs.length = 40;
-        const removed = E.enforcePlayerCap();
-        UI.toast(`캐시 정리 완료! (정리된 비활성 선수: ${removed}명)`, 'success');
-        UI.updateUI();
-    }
-
-    // ─── Cheats / Help / PIP ────────────────────────────────────
-    function openCheatModal() { $('cheat-modal').style.display = 'flex'; }
-    function closeCheatModal() { $('cheat-modal').style.display = 'none'; }
-
+    // ─── Cheats & Help ──────────────────────────────────────────
     function cheatAddCap() {
         S.playoffCapBonus += 30;
         UI.toast('샐러리캡 +30억 증가!', 'success');
@@ -374,46 +413,15 @@
     }
     function closeHelp() { $('help-modal').style.display = 'none'; }
 
-    function openPipWindow() { $('pip-window').style.display = 'flex'; UI.renderPipUI(); }
-    function closePipWindow() { $('pip-window').style.display = 'none'; }
-    function togglePipMinimize() { $('pip-window').classList.toggle('minimized'); }
-    function switchPipTab(tab) {
-        S.pipTab = tab;
-        ['alert', 'lineup', 'chat'].forEach(t => {
-            const panel = $(`pip-panel-${t}`);
-            const btn = $(`pip-tab-${t}`);
-            if (panel) panel.style.display = t === tab ? 'block' : 'none';
-            if (btn) btn.classList.toggle('active', t === tab);
-        });
-        if (tab === 'lineup') UI.renderPipUI();
-    }
-
-    function sendChat() {
-        const inp = $('pip-chat-input');
-        const text = (inp?.value || '').trim();
-        if (!text) return;
-        const me = S.playersInRoom.find(p => p.peerId === S.myPeerId);
-        UI.addChat({ name: `${me ? me.name : S.myGMName}(${S.myTeamName})`, text }, true);
-        inp.value = '';
-    }
-
-    function updateSoundVolume(val) {
-        S.soundVolume = U.clamp(Number(val) / 100, 0, 1);
-        const t = $('pip-sound-vol-text');
-        if (t) t.textContent = `${Math.round(S.soundVolume * 100)}%`;
-    }
-
     // ─── Boot ───────────────────────────────────────────────────
     function init() {
+        document.body.dataset.theme = S.theme || 'light';
         const teamSel = $('select-team');
         if (teamSel) {
             teamSel.innerHTML = C.KBO_TEAMS.map(t => `<option value="${U.escHTML(t)}">${U.escHTML(t)}</option>`).join('');
             onSelectTeamChange();
         }
-        const chatInp = $('pip-chat-input');
-        if (chatInp) {
-            chatInp.addEventListener('keydown', e => { if (e.key === 'Enter') sendChat(); });
-        }
+        UI.renderThemeButtons();
     }
 
     if (document.readyState === 'loading') {
@@ -424,10 +432,13 @@
 
     root.BGM.App = {
         switchTab,
+        switchAcqSubTab,
+        onRosterTeamChange,
+        spendFaToken,
+        signMultiYear,
         filterRoster,
         onRosterSearch,
         toggleRosterSort,
-        switchMarket,
         filterMyTradeRoster,
         setWarFilter,
         setWarMetric,
@@ -435,11 +446,12 @@
         setWarSearch,
         setWarLimit,
         switchHistorySubTab,
+        setTheme,
+        updateSoundVolume,
         toggleTier,
         toggleLockTier2,
         toggleTradeProtection,
         releaseForeignPlayer,
-        autoAssignFirstTier,
         renamePlayer,
         signMarketPlayer,
         passMarket,
@@ -461,21 +473,12 @@
         copyRoomCode,
         saveGameFile,
         loadGameFile,
-        clearGameCache,
-        openCheatModal,
-        closeCheatModal,
         cheatAddCap,
         cheatBuffTier1,
         cheatBoostExp,
         cheatResetDeadCap,
         cheatAddGMLevel,
         showHelp,
-        closeHelp,
-        openPipWindow,
-        closePipWindow,
-        togglePipMinimize,
-        switchPipTab,
-        sendChat,
-        updateSoundVolume
+        closeHelp
     };
 })(window);

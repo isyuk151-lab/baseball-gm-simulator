@@ -13,28 +13,20 @@
     function getPlayerBadgesHTML(p) {
         if (!p) return '';
         const tags = [];
-        if (p.isLegend) tags.push(`<span class="tag-badge tag-legend">⭐레전드</span>`);
+        if (p.isLegend) tags.push(`<span title="스타/별선수" style="margin-left:3px; font-size:0.82rem;">⭐</span>`);
+        if (p.ggWins > 0) tags.push(`<span class="tag-badge tag-legend" title="골든글러브 ${p.ggWins}회 수상">🧤${p.ggWins > 1 ? p.ggWins : ''}</span>`);
         if (p.isForeign) tags.push(`<span class="tag-badge tag-foreign">용병</span>`);
         if (p.isFA) tags.push(`<span class="tag-badge tag-fa">FA</span>`);
+        if (p.isIndy) tags.push(`<span class="tag-badge tag-indy">🌿독립</span>`);
         if (p.hasMLBBadge) tags.push(`<span class="tag-badge tag-mlb">✈️MLB</span>`);
         if (p.isToxic) tags.push(`<span class="tag-badge tag-toxic">먹튀</span>`);
-        const info = U.getExpInfo(p.exp);
-        if (info.level >= 8) tags.push(`<span class="tag-badge tag-vet">노련Lv.${info.level}</span>`);
         return tags.join('');
     }
 
     function getExpCellHTML(p) {
         const info = U.getExpInfo(p.exp);
-        const lvClass = `exp-lv-${info.tier}`;
-        const bonusStr = info.bonus > 0 ? `+${info.bonus.toFixed(2)}` : '+0.00';
-        const title = `${info.title} | 누적 EXP: ${info.exp}${info.nextExp ? ` / 다음 레벨 ${info.nextExp}` : ' (MAX)'} | 노련함 보정: ${bonusStr}`;
-        return `
-            <div class="exp-cell" title="${U.escHTML(title)}">
-                <span class="exp-pill ${lvClass}">Lv.${info.level} ${U.escHTML(info.title)}</span>
-                <div class="exp-bar-track"><div class="exp-bar-fill" style="width:${info.progressPct}%;"></div></div>
-                <span class="exp-bonus-text">${bonusStr} 보정</span>
-            </div>
-        `;
+        const title = `${info.title} | 누적 EXP: ${info.exp}${info.nextExp ? ` / 다음 레벨 ${info.nextExp}` : ' (MAX)'}`;
+        return `<span class="exp-pill exp-lv-${info.tier}" title="${U.escHTML(title)}">Lv.${info.level}</span>`;
     }
 
     function getEffectiveRatingCellHTML(p) {
@@ -92,33 +84,27 @@
     function renderWARChartSVG(p) {
         const seasonWar = Number(p.warSeason) || 0;
         let yearly = (Array.isArray(p.yearlyStats) && p.yearlyStats.length > 0)
-            ? p.yearlyStats.slice(-14) // overflow fix: show most recent 14 seasons clearly
-            : [{ year: S.currentYear, war: seasonWar, expWar: Number(p.warExpSeason) || 0 }];
+            ? p.yearlyStats.slice(-14)
+            : [{ year: S.currentYear, war: seasonWar }];
 
         const maxVal = Math.max(3, ...yearly.map(y => Math.abs(Number(y.war) || 0)), Math.abs(seasonWar));
         const chartW = Math.max(320, yearly.length * 36 + 44);
-        const chartH = 92;
-        const zeroY = 64;
-        const maxBarH = 44;
+        const chartH = 86;
+        const zeroY = 58;
+        const maxBarH = 42;
         const barW = Math.min(24, Math.max(14, Math.floor((chartW - 50) / Math.max(1, yearly.length)) - 8));
 
         const barsSVG = yearly.map((y, idx) => {
             const val = Number(y.war) || 0;
-            const expW = Math.max(0, Math.min(Math.max(0, val), Number(y.expWar) || 0));
-            const abW = val >= 0 ? Math.max(0, val - expW) : 0;
             const x = 36 + idx * (barW + 10);
             const yrLabel = String(y.year || S.currentYear).slice(-2);
 
             if (val >= 0) {
-                const abH = Math.round((abW / maxVal) * maxBarH);
-                const exH = Math.round((expW / maxVal) * maxBarH);
-                const totH = Math.max(2, abH + exH);
-                const abY = zeroY - abH;
-                const exY = abY - exH;
+                const h = Math.max(2, Math.round((val / maxVal) * maxBarH));
+                const yPos = zeroY - h;
                 return `
-                    <rect x="${x}" y="${abY}" width="${barW}" height="${Math.max(0, abH)}" rx="2" fill="#2563eb"/>
-                    ${exH > 0 ? `<rect x="${x}" y="${exY}" width="${barW}" height="${exH}" rx="2" fill="#f59e0b"/>` : ''}
-                    <text x="${x + barW / 2}" y="${Math.max(10, zeroY - totH - 3)}" text-anchor="middle" font-size="8.5" font-weight="bold" fill="#1e3a8a">${val.toFixed(1)}</text>
+                    <rect x="${x}" y="${yPos}" width="${barW}" height="${h}" rx="2" fill="#2563eb"/>
+                    <text x="${x + barW / 2}" y="${Math.max(10, yPos - 3)}" text-anchor="middle" font-size="8.5" font-weight="bold" fill="#1e3a8a">${val.toFixed(1)}</text>
                     <text x="${x + barW / 2}" y="${chartH - 6}" text-anchor="middle" font-size="8" fill="#64748b">${yrLabel}</text>
                 `;
             } else {
@@ -132,15 +118,10 @@
         }).join('');
 
         return `
-            <div style="background:#fff; border:1px solid var(--border-color); border-radius:8px; padding:8px; overflow-x:auto;">
-                <div class="war-legend" style="margin-bottom:4px;">
-                    <span><i class="war-dot" style="background:#2563eb;"></i>능력치 WAR</span>
-                    <span><i class="war-dot" style="background:#f59e0b;"></i>노련함 EXP WAR</span>
-                    <span><i class="war-dot" style="background:#ef4444;"></i>마이너스</span>
-                </div>
+            <div style="background:var(--surface-card); border:1px solid var(--border-color); border-radius:8px; padding:8px; overflow-x:auto;">
                 <svg viewBox="0 0 ${chartW} ${chartH}" style="width:100%; min-width:300px; height:${chartH}px;">
                     <line x1="28" y1="${zeroY}" x2="${chartW - 8}" y2="${zeroY}" stroke="#cbd5e1" stroke-width="1"/>
-                    <text x="4" y="24" font-size="8" fill="#94a3b8">+${maxVal.toFixed(0)}</text>
+                    <text x="4" y="22" font-size="8" fill="#94a3b8">+${maxVal.toFixed(0)}</text>
                     <text x="14" y="${zeroY + 3}" font-size="8" fill="#94a3b8">0</text>
                     ${barsSVG}
                 </svg>
@@ -190,8 +171,21 @@
         `;
     }
 
+    function getScoutRangeBadgeHTML(p) {
+        if (!p) return '-';
+        if (p.scoutPotMin != null && p.scoutPotMax != null) {
+            const minG = U.valToGrade(p.scoutPotMin);
+            const maxG = U.valToGrade(p.scoutPotMax);
+            const text = minG === maxG ? minG : `${minG}~${maxG}`;
+            const isElite = p.scoutTier === 'elite' || p.isLegend || (p.scoutPotMax - p.scoutPotMin <= 1);
+            return `<span class="scout-range-badge ${isElite ? 'elite' : ''}" title="${isElite ? '시대의 재능 (정확도 높음)' : '스카우팅 추정 구간'}">${text}</span>`;
+        }
+        return getGradeBadgeHTML(p.potential);
+    }
+
     root.BGM.Charts = {
         getGradeBadgeHTML,
+        getScoutRangeBadgeHTML,
         getPlayerBadgesHTML,
         getExpCellHTML,
         getEffectiveRatingCellHTML,
