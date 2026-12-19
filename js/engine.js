@@ -70,9 +70,9 @@
         const p = roster.find(x => x.id === playerId);
         if (!p || p.isForeign || p.contractYears > 2 || p.age > 34) return false;
         const extYears = U.clamp(Number(years) || 3, 2, 4);
-        const baseSal = estimateSalary(p.current, false);
-        const premium = Math.max(1, Math.round(baseSal * 0.25)); // 다년계약 프리미엄
-        const newSal = Math.max(p.salary + 1, baseSal + premium);
+        const newSal = root.BGM.Economy
+            ? root.BGM.Economy.getMultiYearExtensionOffer(p.salary, p.current)
+            : Math.max(p.salary + 1, estimateSalary(p.current, false) + 1);
         p.salary = newSal;
         p.contractYears = extYears;
         p.lastChangeReason = `📝 비FA 다년계약 (${extYears}년 연${newSal}억)`;
@@ -118,11 +118,11 @@
     }
 
     // ─── Player Creation & History ──────────────────────────────
-    function estimateSalary(curr, isForeign) {
+    function estimateSalary(curr, isForeign, isInitialOrMarket = false) {
+        if (root.BGM.Economy) return root.BGM.Economy.estimateSalary(curr, isForeign, isInitialOrMarket);
         let base = C.MARKET_SALARY_TABLE[Math.round(curr)] || 1;
-        let sal = curr <= 4 ? 1 : Math.max(1, Math.round(base));
-        if (isForeign) sal += 1;
-        return sal;
+        if (isForeign) return Math.min(isInitialOrMarket ? 7 : 10, Math.max(1, Math.round(base * 0.65)));
+        return curr <= 4 ? 1 : Math.max(1, Math.round(base));
     }
 
     function createPlayer(pos, age, currVal, potVal, isForeign = false, isFA = false, isLegend = false, legendName = '', initialTeam = '') {
@@ -471,8 +471,9 @@
                     adjCurr = 13; // A+
                     adjPot = 14;  // S
                 } else if (isForeign) {
-                    adjCurr = Math.min(11, Math.max(8, curr - (curr >= 12 ? 1 : 0)));
-                    adjPot = Math.min(11, Math.max(adjCurr, pot - (pot >= 12 ? 1 : 0)));
+                    // A- (11) = 특급 용병급, 연봉 상한 10억
+                    adjCurr = Math.min(11, Math.max(7, curr - (curr >= 10 ? 1 : 0)));
+                    adjPot = Math.min(11, Math.max(adjCurr, pot - (pot >= 10 ? 1 : 0)));
                 } else {
                     if (adjCurr >= 8) adjCurr -= 1;
                     if (adjPot >= 11) adjPot -= 1;
@@ -480,37 +481,13 @@
                     adjPot = Math.min(13, Math.max(adjCurr, adjPot));
                 }
                 const p = createPlayer(pos, age, adjCurr, adjPot, !!isForeign, false, !!isLegend, name, teamName);
-                p.salary = estimateSalary(adjCurr, !!isForeign);
-                if (isForeign) {
-                    p.contractYears = 1;
-                    p.retentionTeam = teamName;
-                } else if (age <= 24) {
-                    p.contractYears = 3;
-                    if (adjCurr <= 6) p.salary = 1;
-                } else if (age <= 32) {
-                    p.contractYears = 2;
-                } else {
-                    p.contractYears = 1;
-                }
-                // Real 2026-2027 FA contracts (game-balanced salaries)
-                const faOverrides = {
-                    '구자욱': { years: 4, salary: 14 },
-                    '원태인': { years: 3, salary: 13 },
-                    '홍창기': { years: 3, salary: 10 },
-                    '양의지': { years: 2, salary: 10 },
-                    '최지훈': { years: 3, salary: 8 },
-                    '정수빈': { years: 3, salary: 6 },
-                    '김태군': { years: 2, salary: 4 },
-                    '문승원': { years: 2, salary: 4 },
-                    '김상수': { years: 2, salary: 4 },
-                    '전병우': { years: 2, salary: 2 },
-                    '오태곤': { years: 2, salary: 2 }
-                };
-                if (!isForeign && faOverrides[name]) {
-                    p.contractYears = faOverrides[name].years;
-                    p.salary = faOverrides[name].salary;
-                    p.isFA = true;
-                }
+                const contract = root.BGM.Economy
+                    ? root.BGM.Economy.getInitialContract(name, age, adjCurr, !!isForeign)
+                    : { years: isForeign ? 1 : 2, salary: estimateSalary(adjCurr, !!isForeign, true), isFA: false };
+                p.salary = contract.salary;
+                p.contractYears = contract.years;
+                if (contract.isFA) p.isFA = true;
+                if (isForeign) p.retentionTeam = teamName;
                 return p;
             });
         }
@@ -594,10 +571,10 @@
         const foreign = [...retained];
         while (foreign.length < 10) {
             const pos = foreign.length % 3 === 0 ? '외야수' : (foreign.length % 4 === 0 ? '내야수' : (foreign.length % 5 === 0 ? '불펜' : '선발'));
-            // A- (11) is good foreign ace, A (12) is near max!
+            // A- (11) is rare elite foreign ace!
             const roll = Math.random();
-            const curr = roll < 0.08 ? 12 : (roll < 0.35 ? 11 : (roll < 0.75 ? 10 : 9));
-            const pot = Math.min(12, curr + (curr < 12 && Math.random() < 0.3 ? 1 : 0));
+            const curr = roll < 0.10 ? 11 : (roll < 0.40 ? 10 : (roll < 0.80 ? 9 : 8));
+            const pot = Math.min(11, curr + (curr < 11 && Math.random() < 0.25 ? 1 : 0));
             foreign.push(createPlayer(pos, U.randInt(25, 31), curr, pot, true, false, false, ''));
         }
 
