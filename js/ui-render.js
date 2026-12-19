@@ -105,7 +105,23 @@
         setText('banner-roster-stat', `1군 ${tier1Count}/28 · 2군 ${tier2Count}`);
         setText('gm-level-badge', `Lv.${S.gmLevel}`);
         setText('roster-count', String(roster.length));
-        setText('banner-fa-cap-stat', `+${faCapBonus.toFixed(1)}억`);
+        setText('banner-gm-exp-stat', `${S.gmExp}/${S.gmLevel * 50}`);
+
+        const advBtn = $('banner-advance-btn');
+        if (advBtn) {
+            const advLabelMap = {
+                Q1_READY: '▶ 1분기 진행',
+                TRADE_1: '▶ 2분기 진행',
+                TRADE_2: '▶ 3분기 진행',
+                TRADE_3: '▶ 4분기 진행',
+                PS_READY: '🏆 포스트시즌',
+                PS_IN_PROGRESS: '▶ PS 다음 경기',
+                OFFSEASON_READY: '▶ 오프시즌 진입',
+                OFFSEASON: '▶ 다음 시즌 개막'
+            };
+            advBtn.textContent = advLabelMap[S.phase] || '▶ 진행';
+            advBtn.disabled = !S.isHost;
+        }
 
         const phaseBtn = $('current-phase-badge');
         if (phaseBtn) {

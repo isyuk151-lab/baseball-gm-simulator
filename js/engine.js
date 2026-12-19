@@ -470,6 +470,25 @@
                 const p = createPlayer(pos, age, adjCurr, adjPot, !!isForeign, false, !!isLegend, name, teamName);
                 p.salary = estimateSalary(adjCurr, !!isForeign);
                 p.contractYears = isForeign ? 1 : (age >= 34 ? 2 : U.randInt(1, 4));
+                // Real 2026-2027 FA contracts (game-balanced salaries)
+                const faOverrides = {
+                    '구자욱': { years: 4, salary: 14 },
+                    '원태인': { years: 3, salary: 13 },
+                    '홍창기': { years: 3, salary: 10 },
+                    '양의지': { years: 2, salary: 10 },
+                    '최지훈': { years: 3, salary: 8 },
+                    '정수빈': { years: 3, salary: 6 },
+                    '김태군': { years: 2, salary: 4 },
+                    '문승원': { years: 2, salary: 4 },
+                    '김상수': { years: 2, salary: 4 },
+                    '전병우': { years: 2, salary: 2 },
+                    '오태곤': { years: 2, salary: 2 }
+                };
+                if (!isForeign && faOverrides[name]) {
+                    p.contractYears = faOverrides[name].years;
+                    p.salary = faOverrides[name].salary;
+                    p.isFA = true;
+                }
                 if (isForeign) p.retentionTeam = teamName;
                 return p;
             });
@@ -888,6 +907,7 @@
         if (qNum <= 3) {
             S.phase = `TRADE_${qNum}`;
             generateCPUTradeProposals();
+            runAIToAITrades(qNum);
             logMsg(`<b>[${qNum}분기 (${qNum * 36}G) 완료]</b> 기량·경험치(노련함)·WAR 및 팀 전력 갱신 완료!`);
             alertPip(`${qNum}분기 (${qNum * 36}G) 완료! 트레이드 검토 가능`);
         } else {
@@ -1113,6 +1133,44 @@
 
     function isTradeable(p) {
         return p && !p.isForeign && !p.isUntradeable && !(p.isFA && p.contractYears >= 2 && p.teamTenure <= 1);
+    }
+
+    function runAIToAITrades(qNum) {
+        const humanTeams = new Set(S.playersInRoom.length > 0 ? S.playersInRoom.map(p => p.teamName) : [S.myTeamName]);
+        const aiTeams = C.KBO_TEAMS.filter(t => !humanTeams.has(t));
+        if (aiTeams.length < 2) return;
+
+        const tradesCount = Math.random() < 0.65 ? 1 : 2;
+        for (let k = 0; k < tradesCount; k++) {
+            const shuffled = [...aiTeams].sort(() => Math.random() - 0.5);
+            const tA = shuffled[0], tB = shuffled[1];
+            const poolA = (S.allTeamRosters[tA] || []).filter(isTradeable);
+            const poolB = (S.allTeamRosters[tB] || []).filter(isTradeable);
+            if (poolA.length === 0 || poolB.length === 0) continue;
+
+            const pA = U.pickRandom(poolA);
+            const vA = calculateTradeValue(pA);
+            const matchB = poolB
+                .map(p => ({ p, v: calculateTradeValue(p) }))
+                .sort((a, b) => Math.abs(a.v - vA) - Math.abs(b.v - vA))[0];
+            if (!matchB || Math.abs(matchB.v - vA) > Math.max(30, vA * 0.25)) continue;
+
+            const pB = matchB.p;
+            const rA = S.allTeamRosters[tA], rB = S.allTeamRosters[tB];
+            const iA = rA.findIndex(x => x.id === pA.id);
+            const iB = rB.findIndex(x => x.id === pB.id);
+            if (iA === -1 || iB === -1) continue;
+
+            rA.splice(iA, 1);
+            rB.splice(iB, 1);
+            recordTeamChange(pA, tB, S.currentYear);
+            recordTeamChange(pB, tA, S.currentYear);
+            rA.push(pB);
+            rB.push(pA);
+            autoAssignFirstTierForTeam(tA);
+            autoAssignFirstTierForTeam(tB);
+            logMsg(`🔁 <b>[Q${qNum} 구단간 트레이드]</b> ${tA} <b>${pA.name}</b> ↔ ${tB} <b>${pB.name}</b>`);
+        }
     }
 
     function generateCPUTradeProposals() {
@@ -1466,8 +1524,11 @@
                 p.isFA = true;
                 p.faMarketYears = 1;
                 S.marketPool.fa.push(p);
-                S.tokenCapBonusMap[teamName] = U.round1((S.tokenCapBonusMap[teamName] || 0) + 0.5);
-                logMsg(`👋 <b>[FA 이적 시장 진출]</b> ${teamName} ${p.name} (샐러리캡 <b>+0.5억</b> 보상 추가!)`);
+                if (teamName === S.myTeamName) {
+                    const faExp = Math.max(8, Math.round((Number(p.current) || 5) * 2.5 + (p.isLegend ? 8 : 0)));
+                    grantGMExp(faExp, `대형 FA 보상 경험치 (${p.name}, ${U.valToGrade(p.current)})`);
+                }
+                logMsg(`👋 <b>[FA 이적 시장 진출]</b> ${teamName} ${p.name}`);
             }
         }
         if (root.BGM.Net) root.BGM.Net.broadcastGameState();

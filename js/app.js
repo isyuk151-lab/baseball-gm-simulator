@@ -278,6 +278,21 @@
         else Net.sendToHost({ type: 'ACTION_DRAFT_PASS', teamName: S.myTeamName });
     }
 
+    function advanceFromBanner() {
+        if (!S.isHost) {
+            UI.toast('방장(Host)만 시즌을 진행할 수 있습니다.', 'warn');
+            return;
+        }
+        const p = S.phase;
+        if (p === 'Q1_READY') E.simulateQuarter(1);
+        else if (p === 'TRADE_1') E.simulateQuarter(2);
+        else if (p === 'TRADE_2') E.simulateQuarter(3);
+        else if (p === 'TRADE_3') E.simulateQuarter(4);
+        else if (p === 'PS_READY' || p === 'PS_IN_PROGRESS') E.advancePostseason();
+        else if (p === 'OFFSEASON_READY') E.prepareOffseason();
+        else if (p === 'OFFSEASON') E.startNextSeason();
+    }
+
     function toggleSeasonReady() {
         S.mySeasonReady = !S.mySeasonReady;
         const me = S.playersInRoom.find(p => p.peerId === S.myPeerId);
@@ -470,6 +485,7 @@
         handleResign,
         pickDraft,
         passDraft,
+        advanceFromBanner,
         toggleSeasonReady,
         onSelectTeamChange,
         startSingleGame,

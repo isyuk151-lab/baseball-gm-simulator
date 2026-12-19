@@ -596,8 +596,27 @@ nav.main-nav {
 }
 
 /* Section spacing */
+.banner-advance-btn {
+    padding: 3px 11px;
+    border-radius: 999px;
+    border: 1.5px solid #fde047;
+    background: #f59e0b;
+    color: #0f172a;
+    font-weight: 800;
+    font-size: 0.77rem;
+    cursor: pointer;
+    transition: all 0.14s ease;
+    white-space: nowrap;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+}
+.banner-advance-btn:hover:not(:disabled) { filter: brightness(1.08); transform: translateY(-1px); }
+.banner-advance-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
 .section-block {
-    margin-bottom: 22px;
+    margin-bottom: 10px;
 }
 
 .section-header {
@@ -1122,12 +1141,12 @@ tr:last-child td { border-bottom: none; }
 .log-box {
     background: var(--log-bg);
     color: var(--log-text);
-    padding: 13px 15px;
-    border-radius: 10px;
-    height: 180px;
+    padding: 7px 11px;
+    border-radius: 8px;
+    height: 86px;
     overflow-y: auto;
-    font-size: 0.8rem;
-    line-height: 1.65;
+    font-size: 0.75rem;
+    line-height: 1.45;
 }
 
 /* History & HOF */

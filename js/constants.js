@@ -73,16 +73,16 @@
     ];
 
     const TEAM_MARKET_SIZES = {
-        "삼성 라이온즈": { size: "대형", baseCap: 120, minPw: 5.8, maxPw: 7.2 },
-        "kt 위즈":       { size: "중형", baseCap: 110, minPw: 5.8, maxPw: 7.2 },
-        "LG 트윈스":     { size: "대형", baseCap: 120, minPw: 5.6, maxPw: 7.0 },
-        "KIA 타이거즈":  { size: "대형", baseCap: 115, minPw: 5.6, maxPw: 7.0 },
-        "두산 베어스":   { size: "중형", baseCap: 110, minPw: 5.6, maxPw: 7.0 },
-        "SSG 랜더스":    { size: "대형", baseCap: 115, minPw: 5.4, maxPw: 6.8 },
-        "한화 이글스":   { size: "대형", baseCap: 115, minPw: 5.4, maxPw: 6.8 },
-        "롯데 자이언츠": { size: "중형", baseCap: 110, minPw: 5.4, maxPw: 6.8 },
-        "NC 다이노스":   { size: "중형", baseCap: 100, minPw: 5.4, maxPw: 6.8 },
-        "키움 히어로즈": { size: "소형", baseCap: 90,  minPw: 5.2, maxPw: 6.5 }
+        "LG 트윈스":     { size: "초대형", baseCap: 118, minPw: 5.8, maxPw: 7.2 },
+        "삼성 라이온즈": { size: "대형",   baseCap: 112, minPw: 5.7, maxPw: 7.1 },
+        "SSG 랜더스":    { size: "대형",   baseCap: 112, minPw: 5.6, maxPw: 7.0 },
+        "한화 이글스":   { size: "대형",   baseCap: 112, minPw: 5.6, maxPw: 7.0 },
+        "KIA 타이거즈":  { size: "대형",   baseCap: 108, minPw: 5.6, maxPw: 7.0 },
+        "롯데 자이언츠": { size: "중형",   baseCap: 102, minPw: 5.4, maxPw: 6.8 },
+        "두산 베어스":   { size: "중형",   baseCap: 100, minPw: 5.4, maxPw: 6.8 },
+        "kt 위즈":       { size: "중형",   baseCap: 100, minPw: 5.5, maxPw: 6.9 },
+        "NC 다이노스":   { size: "소형",   baseCap: 92,  minPw: 5.3, maxPw: 6.7 },
+        "키움 히어로즈": { size: "소형",   baseCap: 82,  minPw: 5.1, maxPw: 6.4 }
     };
 
     const KBO_TEAMS = Object.keys(TEAM_MARKET_SIZES);
