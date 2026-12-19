@@ -92,27 +92,32 @@
         const stIdx = S.standings.findIndex(t => t.name === S.myTeamName);
         const mySt = stIdx >= 0 ? S.standings[stIdx] : null;
         const pw = E.calculateTeamPowerBreakdown(roster);
-        const tokens = S.faTokensMap[S.myTeamName] || 0;
-        const tokenCap = S.tokenCapBonusMap[S.myTeamName] || 0;
+        const faCapBonus = S.tokenCapBonusMap[S.myTeamName] || 0;
+        const tier1Count = roster.filter(p => p.tier === 1).length;
+        const tier2Count = roster.filter(p => p.tier === 2).length;
+        const winRate = mySt ? (mySt.rate || U.formatWinRate(mySt.wins, mySt.losses)) : '0.000';
 
         setText('current-year', `${S.currentYear}년`);
-        setText('my-team-badge', `${S.myTeamName} (${gmName})`);
-        setText('banner-rank-stat', mySt ? `${stIdx + 1}위 (${mySt.wins}승 ${mySt.losses}패)` : '-');
+        setText('my-team-badge', `${S.myTeamName} · ${gmName}`);
+        setText('banner-rank-stat', mySt ? `${stIdx + 1}위 (${mySt.wins}승 ${mySt.losses}패 · ${winRate})` : '-');
         setText('banner-power-stat', `${pw.overallGrade} (${pw.overallNum.toFixed(1)})`);
+        setText('banner-pos-stat', `선${pw.starterGrade} 불${pw.relieverGrade} 포${pw.catcherGrade} 내${pw.infieldGrade} 외${pw.outfieldGrade}`);
+        setText('banner-roster-stat', `1군 ${tier1Count}/28 · 2군 ${tier2Count}`);
         setText('gm-level-badge', `Lv.${S.gmLevel}`);
-        setText('current-phase-badge', phaseLabels[S.phase] || S.phase);
         setText('roster-count', String(roster.length));
-        setText('fa-token-count', String(tokens));
-        const spendBtn = $('token-spend-btn');
-        if (spendBtn) {
-            spendBtn.disabled = tokens < 1;
-            spendBtn.title = tokenCap > 0 ? `누적 토큰 캡 증액: +${tokenCap.toFixed(1)}억` : '토큰 1개 → 샐러리캡 +0.5억';
+        setText('banner-fa-cap-stat', `+${faCapBonus.toFixed(1)}억`);
+
+        const phaseBtn = $('current-phase-badge');
+        if (phaseBtn) {
+            const readyText = S.mySeasonReady ? '⭕ 준비완료' : '❌ 대기';
+            phaseBtn.textContent = `${phaseLabels[S.phase] || S.phase} · ${readyText}`;
+            phaseBtn.classList.toggle('ready', !!S.mySeasonReady);
         }
 
         const salEl = $('total-salary');
         if (salEl) {
-            salEl.textContent = `${totalSal}/${effCap}억${deadCap > 0 ? ` (데드${deadCap})` : ''}`;
-            salEl.style.color = totalSal > effCap ? '#f87171' : '#60a5fa';
+            salEl.textContent = `${totalSal} / ${effCap}억${deadCap > 0 ? ` (데드${deadCap})` : ''}`;
+            salEl.style.color = totalSal > effCap ? 'var(--accent-red)' : 'var(--accent-blue)';
         }
 
         const roomBadge = $('header-room-badge');
@@ -173,10 +178,10 @@
 
         const sWar = Number(p.warSeason) || 0;
         return `
-            <tr class="player-row-clickable" ondblclick="BGM.UI.openPlayerBioModal('${p.id}')" title="더블클릭하여 상세 약력 보기">
+            <tr class="player-row-clickable">
                 <td>${slotHTML}</td>
                 <td><b>${U.escHTML(p.position)}</b></td>
-                <td style="text-align:left; white-space:nowrap;"><b>${U.escHTML(p.name)}</b>${badges}</td>
+                <td style="text-align:left; white-space:nowrap;"><span class="player-name-link" onclick="BGM.UI.openPlayerBioModal('${p.id}')" title="클릭하여 상세 약력 보기">${U.escHTML(p.name)}</span>${badges}</td>
                 <td>${p.age}세 <span style="color:var(--text-muted); font-size:0.72rem;">(${p.teamTenure || 1}년)</span></td>
                 <td>${CH.getGradeBadgeHTML(p.current)}</td>
                 <td>${CH.getExpCellHTML(p)}</td>
@@ -221,7 +226,7 @@
                  p.hasMLBBadge) && matchSearch(p)
             );
             const posted = (S.postedPlayersMap[targetTeam] || []).filter(matchSearch).map(p => ({ ...p, isPostedInMLB: true, tier: 0 }));
-            [...active, ...posted].forEach(p => rows.push(buildPlayerRowHTML(p, null, isOther)));
+            [...active, ...posted].sort(sorter).forEach(p => rows.push(buildPlayerRowHTML(p, null, isOther)));
         } else {
             let filteredSlots = slots;
             if (S.currentPosFilter !== 'ALL' && S.currentPosFilter !== '1군') {
@@ -230,9 +235,12 @@
                     (s.group === '지명타자' && (S.currentPosFilter === '내야수' || S.currentPosFilter === '외야수'))
                 );
             }
-            filteredSlots.forEach(slot => {
-                if (slot.player && matchSearch(slot.player)) rows.push(buildPlayerRowHTML(slot.player, slot, isOther));
-            });
+            const t1Entries = filteredSlots.filter(s => s.player && matchSearch(s.player));
+            // Always honor user sort selection across 1군 rows too!
+            if (S.rosterSortField && S.rosterSortOrder) {
+                t1Entries.sort((a, b) => sorter(a.player, b.player));
+            }
+            t1Entries.forEach(slot => rows.push(buildPlayerRowHTML(slot.player, slot, isOther)));
 
             if (S.currentPosFilter === 'ALL') {
                 const t2 = myRoster.filter(p => p.tier === 2 && matchSearch(p)).sort(sorter);
@@ -242,6 +250,13 @@
                 }
             }
         }
+
+        // Update sort button active indicators
+        document.querySelectorAll('.sort-btn[data-sort]').forEach(btn => {
+            const active = btn.dataset.sort === S.rosterSortField;
+            btn.classList.toggle('active', active);
+            btn.textContent = active ? (S.rosterSortOrder === 'asc' ? '▲' : '▼') : '▲▼';
+        });
 
         tbody.innerHTML = rows.join('') || `<tr><td colspan="11" style="padding:22px; color:var(--text-muted);">표시할 선수가 없습니다.</td></tr>`;
     }
@@ -312,8 +327,9 @@
     }
 
     function renderWarRankings() {
-        const tbody = $('war-rank-list');
-        if (!tbody) return;
+        const pBody = $('war-pitcher-list');
+        const bBody = $('war-batter-list');
+        if (!pBody || !bBody) return;
         const teamSel = $('war-team-filter');
         if (teamSel && teamSel.options.length <= 1) {
             teamSel.innerHTML = `<option value="ALL">전체 구단</option>` +
@@ -329,37 +345,30 @@
         });
 
         let filtered = all;
-        if (S.warViewPos === 'pitcher') filtered = filtered.filter(p => p.position === '선발' || p.position === '불펜');
-        else if (S.warViewPos === 'batter') filtered = filtered.filter(p => p.position === '포수' || p.position === '내야수' || p.position === '외야수');
         if (S.warViewTeam !== 'ALL') filtered = filtered.filter(p => p.currentTeam === S.warViewTeam);
         const q = (S.warViewSearch || '').trim().toLowerCase();
         if (q) filtered = filtered.filter(p => p.name.toLowerCase().includes(q) || p.currentTeam.toLowerCase().includes(q));
 
         const isCareer = S.warViewMetric === 'career';
-        filtered.sort((a, b) => isCareer
+        const sortFn = (a, b) => isCareer
             ? (b.warCareerRaw || 0) - (a.warCareerRaw || 0)
-            : (b.warSeasonRaw || 0) - (a.warSeasonRaw || 0)
-        );
-        const shown = filtered.slice(0, S.warViewLimit || 20);
-        const maxScale = Math.max(2, ...shown.map(p => Math.abs(isCareer ? (p.warCareer || 0) : (p.warSeason || 0))));
+            : (b.warSeasonRaw || 0) - (a.warSeasonRaw || 0);
+        const limit = S.warViewLimit || 20;
 
-        tbody.innerHTML = shown.map((p, idx) => {
-            const rank = idx === 0 ? '🥇 1' : idx === 1 ? '🥈 2' : idx === 2 ? '🥉 3' : `${idx + 1}`;
-            const totW = isCareer ? p.warCareer : p.warSeason;
-            const expW = isCareer ? p.warExpCareer : p.warExpSeason;
-            const info = U.getExpInfo(p.exp);
+        const renderRows = list => list.sort(sortFn).slice(0, limit).map(p => {
+            const w = isCareer ? (Number(p.warCareer) || 0) : (Number(p.warSeason) || 0);
             return `
-                <tr class="player-row-clickable ${p.currentTeam === S.myTeamName ? 'my-team-row' : ''}" ondblclick="BGM.UI.openPlayerBioModal('${p.id}')">
-                    <td><b>${rank}</b></td>
+                <tr class="${p.currentTeam === S.myTeamName ? 'my-team-row' : ''}">
                     <td>${U.escHTML(p.position)}</td>
-                    <td style="text-align:left; white-space:nowrap;"><b>${U.escHTML(p.name)}</b>${CH.getPlayerBadgesHTML(p)}</td>
-                    <td>${U.escHTML(p.currentTeam)}</td>
-                    <td>${CH.getGradeBadgeHTML(p.current)} <span class="exp-pill exp-lv-${info.tier}">Lv.${info.level}</span></td>
-                    <td>${CH.getWarStackedBarHTML(totW, expW, maxScale)}</td>
-                    <td><b>${(isCareer ? p.warSeason : p.warCareer).toFixed(1)}</b></td>
+                    <td style="text-align:left; white-space:nowrap;"><span class="player-name-link" onclick="BGM.UI.openPlayerBioModal('${p.id}')">${U.escHTML(p.name)}</span>${CH.getPlayerBadgesHTML(p)}</td>
+                    <td style="white-space:nowrap;">${U.escHTML(p.currentTeam.split(' ')[0])}</td>
+                    <td><b style="color:${w < 0 ? 'var(--accent-red)' : 'var(--accent-blue)'};">${w.toFixed(1)}</b></td>
                 </tr>
             `;
-        }).join('') || `<tr><td colspan="7" style="padding:18px; color:var(--text-muted);">조건에 맞는 선수가 없습니다.</td></tr>`;
+        }).join('') || `<tr><td colspan="4" style="padding:14px; color:var(--text-muted);">데이터 없음</td></tr>`;
+
+        pBody.innerHTML = renderRows(filtered.filter(p => p.position === '선발' || p.position === '불펜'));
+        bBody.innerHTML = renderRows(filtered.filter(p => p.position === '포수' || p.position === '내야수' || p.position === '외야수'));
     }
 
     // ─── Acquisition Hub (Foreign / FA / AI Trade / My Trade / Offseason) ──
@@ -494,26 +503,23 @@
 
         const offers = S.currentTradeBlockOffers || [];
         offersBox.innerHTML = offers.map((o, idx) => `
-            <div class="trade-card" style="margin-bottom:10px;">
-                <div class="trade-card-header">
-                    <span>🏢 ${U.escHTML(o.team)} 오퍼</span>
-                    <span style="font-size:0.8rem; color:${o.fairness >= 95 ? 'var(--accent-green)' : 'var(--accent-gold)'};">가치 ${o.totalValue} (${o.fairness}%)</span>
+            <div class="trade-card compact">
+                <div class="trade-card-header" style="padding-bottom:4px; font-size:0.84rem;">
+                    <span>🏢 ${U.escHTML(o.team)} <small style="color:${o.fairness >= 95 ? 'var(--accent-green)' : 'var(--accent-gold)'};">(${o.totalValue} / ${o.fairness}%)</small></span>
+                    <button class="btn btn-xs btn-success" ${used ? 'disabled' : ''} onclick="BGM.App.acceptTradeBlockOffer(${idx})">체결</button>
                 </div>
                 <div>
                     ${o.players.map(p => `
                         <div class="offer-player-line">
-                            <span><b>${U.escHTML(p.name)}</b> (${p.position}, ${p.age}세) Lv.${p.expLevel}</span>
-                            <span style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">
-                                능력 ${CH.getGradeBadgeHTML(p.current)}
-                                잠재 ${CH.getGradeBadgeHTML(p.potential)}
+                            <span><span class="player-name-link" onclick="BGM.UI.openPlayerBioModal('${p.id}')">${U.escHTML(p.name)}</span> (${p.position}, ${p.age}세)</span>
+                            <span style="display:flex; gap:4px; align-items:center; white-space:nowrap;">
+                                ${CH.getGradeBadgeHTML(p.current)}
+                                <small style="color:var(--text-muted);">잠</small>${CH.getGradeBadgeHTML(p.potential)}
                                 <b>${p.salary}억</b>
-                                <span class="contract-pill ${p.contractYears >= 3 ? 'long' : ''}">계약 ${p.contractYears}년</span>
+                                <span class="contract-pill ${p.contractYears >= 3 ? 'long' : ''}">${p.contractYears}년</span>
                             </span>
                         </div>
                     `).join('')}
-                </div>
-                <div style="text-align:right;">
-                    <button class="btn btn-sm btn-success" ${used ? 'disabled' : ''} onclick="BGM.App.acceptTradeBlockOffer(${idx})">이 오퍼 체결</button>
                 </div>
             </div>
         `).join('');

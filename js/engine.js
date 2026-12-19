@@ -1466,8 +1466,8 @@
                 p.isFA = true;
                 p.faMarketYears = 1;
                 S.marketPool.fa.push(p);
-                S.faTokensMap[teamName] = (S.faTokensMap[teamName] || 0) + 1;
-                logMsg(`👋 <b>[FA 이적 시장 진출]</b> ${teamName} ${p.name} (🪙 FA 보상 토큰 +1 획득!)`);
+                S.tokenCapBonusMap[teamName] = U.round1((S.tokenCapBonusMap[teamName] || 0) + 0.5);
+                logMsg(`👋 <b>[FA 이적 시장 진출]</b> ${teamName} ${p.name} (샐러리캡 <b>+0.5억</b> 보상 추가!)`);
             }
         }
         if (root.BGM.Net) root.BGM.Net.broadcastGameState();

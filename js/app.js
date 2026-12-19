@@ -84,6 +84,12 @@
         UI.renderRoster();
     }
 
+    function autoAssignFirstTier() {
+        E.autoAssignFirstTierForTeam(S.myTeamName);
+        UI.toast('선수단 1군 28명 최적화 완료!', 'success');
+        syncRosterAfterEdit();
+    }
+
     function toggleRosterSort(field) {
         if (S.rosterSortField === field) {
             S.rosterSortOrder = S.rosterSortOrder === 'desc' ? 'asc' : 'desc';
@@ -434,6 +440,7 @@
         switchTab,
         switchAcqSubTab,
         onRosterTeamChange,
+        autoAssignFirstTier,
         spendFaToken,
         signMultiYear,
         filterRoster,

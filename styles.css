@@ -133,6 +133,106 @@ body[data-theme="sunset"] {
     --log-text: #ffedd5;
 }
 
+body[data-theme="ocean"] {
+    --bg-main: #ecfeff;
+    --surface-card: #ffffff;
+    --surface-muted: #f0fdfa;
+    --primary: #155e75;
+    --primary-light: #0e7490;
+    --accent-blue: #0891b2;
+    --accent-blue-soft: #cffafe;
+    --accent-gold: #d97706;
+    --accent-gold-soft: #fef3c7;
+    --accent-green: #059669;
+    --accent-green-soft: #d1fae5;
+    --accent-red: #e11d48;
+    --accent-red-soft: #ffe4e6;
+    --accent-purple: #7c3aed;
+    --text-dark: #083344;
+    --text-muted: #4b7480;
+    --border-color: #a5f3fc;
+    --row-hover: #ecfeff;
+    --row-my: #cffafe;
+    --table-head: #e0f7fa;
+    --log-bg: #083344;
+    --log-text: #ecfeff;
+}
+
+body[data-theme="sakura"] {
+    --bg-main: #fdf2f8;
+    --surface-card: #ffffff;
+    --surface-muted: #fff5fa;
+    --primary: #831843;
+    --primary-light: #9d174d;
+    --accent-blue: #db2777;
+    --accent-blue-soft: #fce7f3;
+    --accent-gold: #d97706;
+    --accent-gold-soft: #fef3c7;
+    --accent-green: #059669;
+    --accent-green-soft: #d1fae5;
+    --accent-red: #dc2626;
+    --accent-red-soft: #fee2e2;
+    --accent-purple: #9333ea;
+    --text-dark: #500724;
+    --text-muted: #8b5b70;
+    --border-color: #fbcfe8;
+    --row-hover: #fdf2f8;
+    --row-my: #fce7f3;
+    --table-head: #fdf2f8;
+    --log-bg: #500724;
+    --log-text: #fce7f3;
+}
+
+body[data-theme="midnight"] {
+    --bg-main: #09090b;
+    --surface-card: #18181b;
+    --surface-muted: #27272a;
+    --primary: #f4f4f5;
+    --primary-light: #e4e4e7;
+    --accent-blue: #818cf8;
+    --accent-blue-soft: rgba(99, 102, 241, 0.2);
+    --accent-gold: #fbbf24;
+    --accent-gold-soft: rgba(245, 158, 11, 0.18);
+    --accent-green: #4ade80;
+    --accent-green-soft: rgba(34, 197, 94, 0.16);
+    --accent-red: #fb7185;
+    --accent-red-soft: rgba(244, 63, 94, 0.18);
+    --accent-purple: #c084fc;
+    --text-dark: #f4f4f5;
+    --text-muted: #a1a1aa;
+    --border-color: #3f3f46;
+    --row-hover: #27272a;
+    --row-my: rgba(99, 102, 241, 0.18);
+    --table-head: #27272a;
+    --log-bg: #000000;
+    --log-text: #e4e4e7;
+}
+
+body[data-theme="retro"] {
+    --bg-main: #f5f0e6;
+    --surface-card: #fffdf8;
+    --surface-muted: #efe9dc;
+    --primary: #3b2f2f;
+    --primary-light: #5c4033;
+    --accent-blue: #2f5d62;
+    --accent-blue-soft: #dfeceb;
+    --accent-gold: #b8860b;
+    --accent-gold-soft: #f7ecc8;
+    --accent-green: #4f772d;
+    --accent-green-soft: #e2efd5;
+    --accent-red: #a4161a;
+    --accent-red-soft: #f6dada;
+    --accent-purple: #6c4f7a;
+    --text-dark: #2c221e;
+    --text-muted: #6f6257;
+    --border-color: #d6c8b2;
+    --row-hover: #f3ede0;
+    --row-my: #dfeceb;
+    --table-head: #efe9dc;
+    --log-bg: #2c221e;
+    --log-text: #f5f0e6;
+}
+
 * {
     box-sizing: border-box;
     margin: 0;
@@ -295,61 +395,130 @@ body {
     overflow: hidden;
 }
 
-/* Rich Compact Top Info Banner */
+/* Integrated Rich Top Info Banner (Theme-harmonized!) */
 .top-info-banner {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    background: var(--surface-muted);
+    color: var(--text-dark);
+    padding: 9px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--border-color);
+    border-left: 4px solid var(--accent-blue);
+    margin-bottom: 8px;
+    font-size: 0.8rem;
+    flex-shrink: 0;
+}
+
+.banner-row {
     display: flex;
     justify-content: space-between;
     align-items: center;
     flex-wrap: wrap;
-    gap: 8px 14px;
-    background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
-    color: #f8fafc;
-    padding: 7px 14px;
-    border-radius: 9px;
-    margin-bottom: 8px;
-    font-size: 0.78rem;
-    flex-shrink: 0;
+    gap: 8px 12px;
 }
 
 .banner-group {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 7px;
     flex-wrap: wrap;
 }
 
 .banner-brand {
-    font-size: 0.96rem;
+    font-size: 1rem;
     font-weight: 800;
-    color: #fff;
+    color: var(--primary);
     letter-spacing: -0.02em;
 }
 
 .banner-stat {
-    background: rgba(255, 255, 255, 0.1);
-    padding: 2px 8px;
+    background: var(--surface-card);
+    border: 1px solid var(--border-color);
+    padding: 2px 9px;
     border-radius: 6px;
     font-weight: 700;
     white-space: nowrap;
+    font-size: 0.78rem;
 }
 
-.banner-stat b { color: #fbbf24; }
-.banner-stat.cap b { color: #60a5fa; }
-.banner-stat.token { background: rgba(245, 158, 11, 0.22); border: 1px solid rgba(251, 191, 36, 0.45); }
+.banner-stat b { color: var(--accent-blue); }
+.banner-stat.gold b { color: var(--accent-gold); }
 
-.token-spend-btn {
-    padding: 2px 7px;
-    border-radius: 5px;
-    border: none;
-    background: #f59e0b;
-    color: #111827;
+.banner-phase-btn {
+    padding: 3px 10px;
+    border-radius: 999px;
+    border: 1.5px solid var(--accent-blue);
+    background: var(--accent-blue-soft);
+    color: var(--accent-blue);
     font-weight: 800;
-    font-size: 0.71rem;
+    font-size: 0.77rem;
     cursor: pointer;
+    transition: all 0.14s ease;
+    white-space: nowrap;
 }
-.token-spend-btn:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
+.banner-phase-btn:hover { filter: brightness(0.96); }
+.banner-phase-btn.ready {
+    background: var(--accent-green-soft);
+    border-color: var(--accent-green);
+    color: var(--accent-green);
+}
+
+/* Split Leaderboard */
+.split-leaderboard {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+}
+
+.split-lb-card {
+    background: var(--surface-card);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.split-lb-card h4 {
+    font-size: 0.9rem;
+    font-weight: 800;
+    color: var(--primary);
+    margin-bottom: 6px;
+}
+
+.player-name-link {
+    cursor: pointer;
+    color: var(--text-dark);
+    font-weight: 700;
+    text-decoration: none;
+}
+.player-name-link:hover {
+    color: var(--accent-blue);
+    text-decoration: underline;
+}
+
+/* Slimmer trade offer rows */
+.offer-player-line {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 6px;
+    padding: 3px 8px;
+    background: var(--surface-muted);
+    border: 1px solid var(--border-color);
+    border-radius: 5px;
+    margin-bottom: 3px;
+    font-size: 0.76rem;
+    line-height: 1.25;
+}
+.trade-card.compact {
+    padding: 8px 10px;
+    gap: 6px;
+    margin-bottom: 6px;
 }
 
 /* Slim 6-Tab Navigation */

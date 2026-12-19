@@ -78,19 +78,29 @@
     <!-- 메인 컨테이너 -->
     <div class="container">
         <div class="top-info-banner">
-            <div class="banner-group">
-                <span class="banner-brand">⚾ KBO 단장 시뮬레이터</span>
-                <span id="header-room-badge" class="room-badge" style="display:none;"></span>
-                <span class="banner-stat"><b id="current-year">2026년</b></span>
-                <span class="banner-stat" id="my-team-badge">삼성 라이온즈</span>
-                <span class="banner-stat">순위 <b id="banner-rank-stat">-</b></span>
-                <span class="banner-stat">전력 <b id="banner-power-stat">-</b></span>
+            <div class="banner-row">
+                <div class="banner-group">
+                    <span class="banner-brand">⚾ KBO 단장 시뮬레이터</span>
+                    <span id="header-room-badge" class="room-badge" style="display:none;"></span>
+                    <span class="banner-stat"><b id="current-year">2026년</b></span>
+                    <span class="banner-stat" id="my-team-badge">삼성 라이온즈</span>
+                    <span class="banner-stat">순위 <b id="banner-rank-stat">-</b></span>
+                </div>
+                <div class="banner-group">
+                    <span class="banner-stat">단장 <b id="gm-level-badge">Lv.1</b></span>
+                    <button id="current-phase-badge" class="banner-phase-btn" onclick="BGM.App.toggleSeasonReady()" title="클릭하여 진행 준비 상태 변경">1분기 준비 · ❌ 대기</button>
+                </div>
             </div>
-            <div class="banner-group">
-                <span class="banner-stat">단장 <b id="gm-level-badge">Lv.1</b></span>
-                <span class="banner-stat cap">캡 <b id="total-salary">0/120억</b></span>
-                <span class="banner-stat token">🪙 <b id="fa-token-count">0</b> <button id="token-spend-btn" class="token-spend-btn" onclick="BGM.App.spendFaToken()" disabled>+0.5억</button></span>
-                <span class="banner-stat" id="current-phase-badge">1분기 준비</span>
+            <div class="banner-row">
+                <div class="banner-group">
+                    <span class="banner-stat">팀 전력 <b id="banner-power-stat">-</b></span>
+                    <span class="banner-stat" id="banner-pos-stat">선- 불- 포- 내- 외-</span>
+                    <span class="banner-stat" id="banner-roster-stat">1군 0/28 · 2군 0</span>
+                </div>
+                <div class="banner-group">
+                    <span class="banner-stat">샐러리캡 <b id="total-salary">0 / 120억</b></span>
+                    <span class="banner-stat gold">FA 보상캡 <b id="banner-fa-cap-stat">+0.0억</b></span>
+                </div>
             </div>
         </div>
 
@@ -121,7 +131,10 @@
                         <option value="">내 구단</option>
                     </select>
                 </div>
-                <input type="text" class="search-input" placeholder="이름/포지션 검색..." oninput="BGM.App.onRosterSearch(this.value)" />
+                <div style="display:flex; gap:6px; align-items:center;">
+                    <button class="btn btn-xs btn-warning" onclick="BGM.App.autoAssignFirstTier()">⚡ 선수단 최적화</button>
+                    <input type="text" class="search-input" placeholder="이름/포지션 검색..." oninput="BGM.App.onRosterSearch(this.value)" />
+                </div>
             </div>
 
             <div class="table-responsive">
@@ -132,11 +145,11 @@
                             <th>포지션</th>
                             <th>이름</th>
                             <th>나이 (근속)</th>
-                            <th>능력치 <button class="sort-btn" onclick="BGM.App.toggleRosterSort('current')">▲▼</button></th>
-                            <th>경험치(노련함) <button class="sort-btn" onclick="BGM.App.toggleRosterSort('exp')">▲▼</button></th>
-                            <th>잠재력 <button class="sort-btn" onclick="BGM.App.toggleRosterSort('potential')">▲▼</button></th>
-                            <th>시즌 WAR <button class="sort-btn" onclick="BGM.App.toggleRosterSort('warSeason')">▲▼</button></th>
-                            <th>연봉 / 계약 <button class="sort-btn" onclick="BGM.App.toggleRosterSort('salary')">▲▼</button></th>
+                            <th>능력치 <button class="sort-btn" data-sort="current" onclick="BGM.App.toggleRosterSort('current')">▲▼</button></th>
+                            <th>경험치 <button class="sort-btn" data-sort="exp" onclick="BGM.App.toggleRosterSort('exp')">▲▼</button></th>
+                            <th>잠재력 <button class="sort-btn" data-sort="potential" onclick="BGM.App.toggleRosterSort('potential')">▲▼</button></th>
+                            <th>시즌 WAR <button class="sort-btn" data-sort="warSeason" onclick="BGM.App.toggleRosterSort('warSeason')">▲▼</button></th>
+                            <th>연봉 / 계약 <button class="sort-btn" data-sort="salary" onclick="BGM.App.toggleRosterSort('salary')">▲▼</button></th>
                             <th>보호</th>
                             <th>엔트리 관리</th>
                         </tr>
@@ -299,45 +312,41 @@
             </div>
         </section>
 
-        <!-- 4. 리더보드 탭 (분리) -->
+        <!-- 4. 리더보드 탭 (투수 왼쪽 / 타자 오른쪽) -->
         <section id="leaderboard" class="tab-content">
-            <div class="section-block">
-                <div class="section-header">
-                    <h3>📊 리그 WAR 리더보드</h3>
-                    <button class="btn btn-xs btn-outline" onclick="BGM.App.showHelp('war')">❓ WAR 설명</button>
+            <div class="toolbar-row">
+                <div class="sub-nav">
+                    <button class="war-metric-btn active" onclick="BGM.App.setWarMetric('season', this)">시즌 WAR</button>
+                    <button class="war-metric-btn" onclick="BGM.App.setWarMetric('career', this)">통산 WAR</button>
                 </div>
-                <div class="toolbar-row">
-                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                        <div class="sub-nav">
-                            <button class="war-pos-btn active" onclick="BGM.App.setWarFilter('ALL', this)">전체</button>
-                            <button class="war-pos-btn" onclick="BGM.App.setWarFilter('pitcher', this)">⚾ 투수</button>
-                            <button class="war-pos-btn" onclick="BGM.App.setWarFilter('batter', this)">🏏 타자</button>
-                        </div>
-                        <div class="sub-nav">
-                            <button class="war-metric-btn active" onclick="BGM.App.setWarMetric('season', this)">시즌 WAR</button>
-                            <button class="war-metric-btn" onclick="BGM.App.setWarMetric('career', this)">통산 WAR</button>
-                        </div>
-                    </div>
-                    <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-                        <select id="war-team-filter" class="select-sm" onchange="BGM.App.setWarTeamFilter(this.value)"><option value="ALL">전체 구단</option></select>
-                        <input type="text" class="search-input" placeholder="선수/구단 검색..." oninput="BGM.App.setWarSearch(this.value)" />
-                        <select class="select-sm" onchange="BGM.App.setWarLimit(this.value)">
-                            <option value="20" selected>TOP 20</option>
-                            <option value="30">TOP 30</option>
-                            <option value="50">TOP 50</option>
-                        </select>
+                <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                    <select id="war-team-filter" class="select-sm" onchange="BGM.App.setWarTeamFilter(this.value)"><option value="ALL">전체 구단</option></select>
+                    <input type="text" class="search-input" placeholder="선수/구단 검색..." oninput="BGM.App.setWarSearch(this.value)" />
+                    <select class="select-sm" onchange="BGM.App.setWarLimit(this.value)">
+                        <option value="20" selected>TOP 20</option>
+                        <option value="30">TOP 30</option>
+                        <option value="50">TOP 50</option>
+                    </select>
+                </div>
+            </div>
+            <div class="split-leaderboard">
+                <div class="split-lb-card">
+                    <h4>⚾ 투수 WAR</h4>
+                    <div class="table-responsive">
+                        <table style="min-width:0;">
+                            <thead><tr><th>포지션</th><th>이름</th><th>소속</th><th>WAR</th></tr></thead>
+                            <tbody id="war-pitcher-list"></tbody>
+                        </table>
                     </div>
                 </div>
-                <div class="war-legend" style="margin-bottom:8px;">
-                    <span><i class="war-dot" style="background:#2563eb;"></i>능력치 WAR</span>
-                    <span><i class="war-dot" style="background:#f59e0b;"></i>노련함 WAR</span>
-                    <span><i class="war-dot" style="background:#ef4444;"></i>마이너스</span>
-                </div>
-                <div class="table-responsive">
-                    <table>
-                        <thead><tr><th>순위</th><th>포지션</th><th>이름</th><th>소속</th><th>능력 / Lv</th><th>WAR 분포</th><th>보조 WAR</th></tr></thead>
-                        <tbody id="war-rank-list"></tbody>
-                    </table>
+                <div class="split-lb-card">
+                    <h4>🏏 타자 WAR</h4>
+                    <div class="table-responsive">
+                        <table style="min-width:0;">
+                            <thead><tr><th>포지션</th><th>이름</th><th>소속</th><th>WAR</th></tr></thead>
+                            <tbody id="war-batter-list"></tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
         </section>
@@ -390,6 +399,18 @@
                     </button>
                     <button class="theme-btn" data-theme="sunset" onclick="BGM.App.setTheme('sunset')">
                         <div class="theme-swatch" style="background:linear-gradient(90deg,#fdf6ef 50%,#ea580c 50%);"></div>선셋 골드
+                    </button>
+                    <button class="theme-btn" data-theme="ocean" onclick="BGM.App.setTheme('ocean')">
+                        <div class="theme-swatch" style="background:linear-gradient(90deg,#ecfeff 50%,#0891b2 50%);"></div>오션 시안
+                    </button>
+                    <button class="theme-btn" data-theme="sakura" onclick="BGM.App.setTheme('sakura')">
+                        <div class="theme-swatch" style="background:linear-gradient(90deg,#fdf2f8 50%,#db2777 50%);"></div>사쿠라 핑크
+                    </button>
+                    <button class="theme-btn" data-theme="midnight" onclick="BGM.App.setTheme('midnight')">
+                        <div class="theme-swatch" style="background:linear-gradient(90deg,#09090b 50%,#818cf8 50%);"></div>미드나잇 퍼플
+                    </button>
+                    <button class="theme-btn" data-theme="retro" onclick="BGM.App.setTheme('retro')">
+                        <div class="theme-swatch" style="background:linear-gradient(90deg,#f5f0e6 50%,#2f5d62 50%);"></div>레트로 베이지
                     </button>
                 </div>
             </div>
