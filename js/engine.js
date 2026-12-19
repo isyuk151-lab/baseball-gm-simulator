@@ -1622,14 +1622,39 @@
         S.marketTurnIdx = { foreign: 0, fa: 0 };
 
         // Retire FAs older than 2 years in market
+        // FA Market aging: Year 2 (-20%), Year 3 (-30% or 50% retire), Year 4+ retire
         const activeFA = [];
         const retiredFA = [];
+        const discountedFA = [];
         (S.marketPool.fa || []).forEach(p => {
             p.faMarketYears = (p.faMarketYears || 1) + 1;
-            if (p.faMarketYears > 2) retiredFA.push(p);
-            else activeFA.push(p);
+            if (p.faMarketYears > 3) {
+                retiredFA.push(p);
+            } else if (p.faMarketYears === 3) {
+                if (Math.random() < 0.5) {
+                    retiredFA.push(p);
+                } else {
+                    const oldSal = Number(p.salary) || 1;
+                    p.salary = Math.max(1, Math.floor(oldSal * 0.7));
+                    p.lastChangeReason = `🏷️ FA 3년차 할인 (${oldSal}억 → ${p.salary}억)`;
+                    discountedFA.push(`${p.name}(3년차 ${oldSal}→${p.salary}억)`);
+                    activeFA.push(p);
+                }
+            } else {
+                if (p.faMarketYears === 2 && !p.faDiscounted) {
+                    const oldSal = Number(p.salary) || 1;
+                    p.salary = Math.max(1, Math.floor(oldSal * 0.8));
+                    p.faDiscounted = true;
+                    p.lastChangeReason = `🏷️ FA 2년차 할인 (${oldSal}억 → ${p.salary}억)`;
+                    discountedFA.push(`${p.name}(2년차 ${oldSal}→${p.salary}억)`);
+                }
+                activeFA.push(p);
+            }
         });
         S.marketPool.fa = activeFA;
+        if (discountedFA.length > 0) {
+            logMsg(`🏷️ <b>[FA 미계약 할인]</b> ${discountedFA.join(', ')}`);
+        }
         if (retiredFA.length > 0) {
             logMsg(`👋 <b>[FA 미계약 은퇴]</b> ${retiredFA.map(x => x.name).join(', ')} (${retiredFA.length}명)`);
         }
