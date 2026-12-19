@@ -120,9 +120,11 @@
     // ─── Player Creation & History ──────────────────────────────
     function estimateSalary(curr, isForeign) {
         let base = C.MARKET_SALARY_TABLE[Math.round(curr)] || 1;
-        let sal = curr <= 4 ? 1 : Math.max(1, Math.round(base));
-        if (isForeign) sal += 1;
-        return sal;
+        if (isForeign) {
+            const fSal = curr <= 4 ? 1 : Math.max(1, Math.round(base * 0.8));
+            return Math.min(10, fSal); // 용병 연봉 상한 10억
+        }
+        return curr <= 4 ? 1 : Math.max(1, Math.round(base));
     }
 
     function createPlayer(pos, age, currVal, potVal, isForeign = false, isFA = false, isLegend = false, legendName = '', initialTeam = '') {
@@ -464,9 +466,22 @@
         if (Array.isArray(realData) && realData.length > 0) {
             return realData.slice(0, 35).map(([name, pos, birthYear, curr, pot, isForeign, isLegend]) => {
                 const age = Math.max(19, Math.min(44, S.currentYear - birthYear));
-                // Rebalance: foreign players cap around A- (11) good / A (12) max
-                let adjCurr = isForeign ? Math.min(12, Math.max(8, curr)) : Math.min(12, Math.max(2, curr - (curr >= 10 ? 1 : 0)));
-                let adjPot = isForeign ? Math.min(12, Math.max(adjCurr, pot)) : Math.min(14, Math.max(adjCurr, pot));
+                // Anti-inflation scaling: 김도영 is fixed at A+/S (13/14); others scaled down slightly
+                let adjCurr = curr;
+                let adjPot = pot;
+                if (name === '김도영') {
+                    adjCurr = 13; // A+
+                    adjPot = 14;  // S
+                } else if (isForeign) {
+                    // A- (11) = 특급 용병급, 연봉 상한 10억
+                    adjCurr = Math.min(11, Math.max(7, curr - (curr >= 10 ? 1 : 0)));
+                    adjPot = Math.min(11, Math.max(adjCurr, pot - (pot >= 10 ? 1 : 0)));
+                } else {
+                    if (adjCurr >= 8) adjCurr -= 1;
+                    if (adjPot >= 11) adjPot -= 1;
+                    adjCurr = Math.min(12, Math.max(2, adjCurr));
+                    adjPot = Math.min(13, Math.max(adjCurr, adjPot));
+                }
                 const p = createPlayer(pos, age, adjCurr, adjPot, !!isForeign, false, !!isLegend, name, teamName);
                 p.salary = estimateSalary(adjCurr, !!isForeign);
                 if (isForeign) {
@@ -582,10 +597,10 @@
         const foreign = [...retained];
         while (foreign.length < 10) {
             const pos = foreign.length % 3 === 0 ? '외야수' : (foreign.length % 4 === 0 ? '내야수' : (foreign.length % 5 === 0 ? '불펜' : '선발'));
-            // A- (11) is good foreign ace, A (12) is near max!
+            // A- (11) is rare elite foreign ace!
             const roll = Math.random();
-            const curr = roll < 0.08 ? 12 : (roll < 0.35 ? 11 : (roll < 0.75 ? 10 : 9));
-            const pot = Math.min(12, curr + (curr < 12 && Math.random() < 0.3 ? 1 : 0));
+            const curr = roll < 0.10 ? 11 : (roll < 0.40 ? 10 : (roll < 0.80 ? 9 : 8));
+            const pot = Math.min(11, curr + (curr < 11 && Math.random() < 0.25 ? 1 : 0));
             foreign.push(createPlayer(pos, U.randInt(25, 31), curr, pot, true, false, false, ''));
         }
 
@@ -1610,14 +1625,39 @@
         S.marketTurnIdx = { foreign: 0, fa: 0 };
 
         // Retire FAs older than 2 years in market
+        // FA Market aging: Year 2 (-20%), Year 3 (-30% or 50% retire), Year 4+ retire
         const activeFA = [];
         const retiredFA = [];
+        const discountedFA = [];
         (S.marketPool.fa || []).forEach(p => {
             p.faMarketYears = (p.faMarketYears || 1) + 1;
-            if (p.faMarketYears > 2) retiredFA.push(p);
-            else activeFA.push(p);
+            if (p.faMarketYears > 3) {
+                retiredFA.push(p);
+            } else if (p.faMarketYears === 3) {
+                if (Math.random() < 0.5) {
+                    retiredFA.push(p);
+                } else {
+                    const oldSal = Number(p.salary) || 1;
+                    p.salary = Math.max(1, Math.floor(oldSal * 0.7));
+                    p.lastChangeReason = `🏷️ FA 3년차 할인 (${oldSal}억 → ${p.salary}억)`;
+                    discountedFA.push(`${p.name}(3년차 ${oldSal}→${p.salary}억)`);
+                    activeFA.push(p);
+                }
+            } else {
+                if (p.faMarketYears === 2 && !p.faDiscounted) {
+                    const oldSal = Number(p.salary) || 1;
+                    p.salary = Math.max(1, Math.floor(oldSal * 0.8));
+                    p.faDiscounted = true;
+                    p.lastChangeReason = `🏷️ FA 2년차 할인 (${oldSal}억 → ${p.salary}억)`;
+                    discountedFA.push(`${p.name}(2년차 ${oldSal}→${p.salary}억)`);
+                }
+                activeFA.push(p);
+            }
         });
         S.marketPool.fa = activeFA;
+        if (discountedFA.length > 0) {
+            logMsg(`🏷️ <b>[FA 미계약 할인]</b> ${discountedFA.join(', ')}`);
+        }
         if (retiredFA.length > 0) {
             logMsg(`👋 <b>[FA 미계약 은퇴]</b> ${retiredFA.map(x => x.name).join(', ')} (${retiredFA.length}명)`);
         }
