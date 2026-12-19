@@ -1,306 +1,497 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="referrer" content="strict-origin-when-cross-origin" />
-  <title>YT Sync Party — 친구와 함께 보는 유튜브 플리</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=17" />
-  <!-- PeerJS (WebRTC P2P 실시간 동기화) -->
-  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>KBO 단장 시뮬레이터 v1.0</title>
+    <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <!-- 상단 네비게이션 바 -->
-  <header class="topbar">
-    <div class="topbar-left">
-      <div class="logo">
-        <span class="logo-icon">▶</span>
-        <span class="logo-text">YT Sync Party</span>
-      </div>
-      <div id="roomBadge" class="room-badge hidden">
-        <span class="status-dot" id="connectionDot"></span>
-        <span id="roomCodeDisplay">방 코드: ----</span>
-        <button id="copyRoomLinkBtn" class="btn-icon-sm" title="초대 링크 복사">링크 복사</button>
-        <button id="leaveRoomBtn" class="btn-icon-sm danger" title="방 나가기">나가기</button>
-      </div>
+
+    <!-- 시작 로비 모달 -->
+    <div id="start-modal" class="modal-overlay">
+        <div class="modal-content">
+            <h2>⚾ KBO 단장 시뮬레이터 <span class="version-pill">v1.0</span></h2>
+            <p class="modal-subtitle">경험치(노련함) 시스템 · 정밀 WAR 리더보드 · 싱글/멀티플레이</p>
+
+            <div id="lobby-setup-area">
+                <label class="modal-label" for="input-gm-name">단장 닉네임</label>
+                <input type="text" id="input-gm-name" class="modal-input" placeholder="예: 야구천재" maxlength="16" style="margin-bottom:12px;" />
+
+                <label class="modal-label" for="select-team">구단 선택</label>
+                <select id="select-team" class="modal-input" style="margin-bottom:10px;" onchange="BGM.App.onSelectTeamChange()"></select>
+                <div id="lobby-team-info" class="lobby-team-info"></div>
+
+                <button class="btn btn-success btn-lg" onclick="BGM.App.startSingleGame()">⚾ 싱글플레이 바로 시작</button>
+
+                <div class="modal-divider">또는 친구와 실시간 멀티플레이 (PeerJS P2P)</div>
+                <div style="display:flex; gap:8px;">
+                    <button class="btn" style="flex:1;" onclick="BGM.App.hostMultiGame()">👑 방 만들기 (Host)</button>
+                    <button class="btn btn-purple" style="flex:1;" onclick="BGM.App.showJoinInput()">🚪 방 참여 (Guest)</button>
+                </div>
+
+                <div id="join-box" style="display:none; margin-top:10px;">
+                    <div class="join-row">
+                        <input type="text" id="input-room-code" class="modal-input" placeholder="6자리 방 코드" maxlength="10" style="text-transform:uppercase;" />
+                        <button class="btn btn-info" style="white-space:nowrap;" onclick="BGM.App.joinMultiGame()">입장</button>
+                    </div>
+                </div>
+
+                <div class="modal-divider">이전 세이브 파일 이어하기 (.json)</div>
+                <input type="file" accept=".json,application/json" onchange="BGM.App.loadGameFile(this)" style="font-size:0.8rem;" />
+            </div>
+
+            <div id="lobby-waiting-area" style="display:none;">
+                <div class="room-box">
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <span style="font-weight:700;">방 코드 (클릭 복사)</span>
+                        <span id="room-code-text" class="room-code-display" onclick="BGM.App.copyRoomCode()">------</span>
+                    </div>
+                    <div style="margin-top:10px; font-size:0.82rem; font-weight:700;">접속 중인 단장 목록</div>
+                    <div id="connected-players-list"></div>
+                </div>
+                <button id="start-game-btn" class="btn btn-success btn-lg" onclick="BGM.App.startMultiGame()">🚀 멀티 시즌 개막하기</button>
+            </div>
+        </div>
     </div>
 
-    <div class="topbar-right">
-      <button id="openDbSettingsBtn" class="btn btn-ghost btn-sm" title="클라우드 저장소 설정 (선택)">☁ 서버 저장 설정</button>
+    <!-- 선수 약력(Bio) 모달 -->
+    <div id="player-bio-pip" class="bio-pip-overlay" onclick="if(event.target===this) BGM.UI.closePlayerBioModal()">
+        <div class="bio-pip-card">
+            <div class="bio-pip-header">
+                <span id="bio-header-title">선수 상세 리포트</span>
+                <button class="btn btn-xs btn-danger" onclick="BGM.UI.closePlayerBioModal()">✕ 닫기</button>
+            </div>
+            <div id="bio-pip-body" class="bio-pip-body"></div>
+        </div>
     </div>
-  </header>
 
-  <!-- 로비 화면 (방 만들기 / 참여하기) -->
-  <main id="lobbyView" class="lobby-container">
-    <div class="lobby-card">
-      <h1>친구와 함께 유튜브 플리 듣기</h1>
-      <p class="lobby-subtitle">
-        로그인 없이 바로 방을 만들고, 한 사람이 재생을 누르면 모든 사람의 화면에서 같은 영상이 동시에 켜집니다.
-      </p>
-
-      <div class="form-group">
-        <label for="nicknameInput">내 닉네임 &amp; 코멘트 색상</label>
-        <div class="nickname-row">
-          <input id="nicknameInput" type="text" placeholder="예: 민수" maxlength="20" />
-          <div class="color-picker-wrap" id="colorPalette">
-            <button type="button" class="color-swatch active" data-color="#60a5fa" style="background:#60a5fa" title="파랑"></button>
-            <button type="button" class="color-swatch" data-color="#34d399" style="background:#34d399" title="에메랄드"></button>
-            <button type="button" class="color-swatch" data-color="#fbbf24" style="background:#fbbf24" title="노랑"></button>
-            <button type="button" class="color-swatch" data-color="#f472b6" style="background:#f472b6" title="핑크"></button>
-            <button type="button" class="color-swatch" data-color="#a78bfa" style="background:#a78bfa" title="보라"></button>
-            <button type="button" class="color-swatch" data-color="#22d3ee" style="background:#22d3ee" title="시안"></button>
-            <button type="button" class="color-swatch" data-color="#fb923c" style="background:#fb923c" title="주황"></button>
-            <button type="button" class="color-swatch" data-color="#f87171" style="background:#f87171" title="빨강"></button>
-            <input type="color" id="customColorInput" class="custom-color-input" value="#60a5fa" title="직접 색상 선택" />
-          </div>
+    <!-- 치트키 모달 -->
+    <div id="cheat-modal" class="modal-overlay" style="display:none;" onclick="if(event.target===this) BGM.App.closeCheatModal()">
+        <div class="modal-content" style="max-width:420px;">
+            <h2>🕹️ 테스트 & 치트키</h2>
+            <p class="modal-subtitle">밸런스 테스트 및 빠른 진행용 도구</p>
+            <div class="cheat-grid">
+                <button class="btn btn-success" onclick="BGM.App.cheatAddCap()">💰 샐러리캡 +30억 추가</button>
+                <button class="btn" onclick="BGM.App.cheatBuffTier1()">⚡ 1군 전원 순수 능력치 +1</button>
+                <button class="btn btn-warning" onclick="BGM.App.cheatBoostExp()">⭐ 1군 전원 경험치 +250 EXP</button>
+                <button class="btn btn-info" onclick="BGM.App.cheatResetDeadCap()">🧹 데드캡 & 페널티 초기화</button>
+                <button class="btn btn-purple" onclick="BGM.App.cheatAddGMLevel()">🏅 단장 레벨 +1 즉시 승급</button>
+            </div>
+            <button class="btn btn-neutral btn-lg" onclick="BGM.App.closeCheatModal()">닫기</button>
         </div>
-      </div>
-
-      <div class="lobby-actions">
-        <div class="action-box">
-          <h3>새 방 만들기</h3>
-          <p>방장이 되어 친구들을 초대하고 공유 플레이리스트를 만드세요.</p>
-          <button id="createRoomBtn" class="btn btn-primary btn-full">방 만들기</button>
-        </div>
-
-        <div class="divider-vertical">또는</div>
-
-        <div class="action-box">
-          <h3>친구 방 들어가기</h3>
-          <p>친구에게 받은 방 코드를 입력하세요.</p>
-          <div class="join-row">
-            <input id="joinCodeInput" type="text" placeholder="방 코드 (예: ABC123)" maxlength="12" />
-            <button id="joinRoomBtn" class="btn btn-secondary">입장</button>
-          </div>
-        </div>
-      </div>
-
-      <div class="lobby-note">
-        <strong>팁:</strong> 유튜브 영상·라이브(`/live/`)·재생목록 URL을 그대로 붙여넣거나, 로그인 없이 바로 유튜브 검색으로 곡을 추가할 수 있습니다.
-      </div>
     </div>
-  </main>
 
-  <!-- 메인 파티 화면 -->
-  <main id="partyView" class="party-layout hidden">
-    <!-- 왼쪽: 유튜브 플레이어 & 컨트롤 & 접속자 -->
-    <section class="player-section">
-      <div class="player-wrapper">
-        <div id="ytPlayer"></div>
-        <!-- 로딩 중 검은 화면 대신 썸네일/스피너 표시 -->
-        <div id="playerLoadingOverlay" class="player-loading-overlay hidden">
-          <div class="loading-spinner"></div>
-          <span id="playerLoadingText">영상 불러오는 중...</span>
+    <!-- 도움말 모달 -->
+    <div id="help-modal" class="modal-overlay" style="display:none;" onclick="if(event.target===this) BGM.App.closeHelp()">
+        <div class="modal-content" style="max-width:500px; text-align:left;">
+            <h2 id="help-modal-title" style="margin-bottom:10px;">도움말</h2>
+            <div id="help-modal-body" style="font-size:0.86rem; color:#334155; margin-bottom:16px;"></div>
+            <button class="btn btn-lg" onclick="BGM.App.closeHelp()">확인</button>
         </div>
-        <!-- 날아가는 코멘트(탄막) 오버레이 -->
-        <div id="danmakuOverlay" class="danmaku-overlay"></div>
-        <!-- 아직 재생 중인 영상이 없을 때 -->
-        <div id="playerPlaceholder" class="player-placeholder">
-          <div class="placeholder-icon">🎵</div>
-          <p>오른쪽 플레이리스트에서 영상을 추가하고 <strong>재생</strong>을 눌러보세요!</p>
-          <p class="sub">누군가 재생을 누르면 모든 친구의 화면에 영상이 동시에 켜집니다.</p>
-        </div>
-        <!-- 자동재생 음소거 안내 배너 -->
-        <button id="unmuteBanner" class="unmute-banner hidden">
-          🔇 브라우저 자동재생 제한으로 음소거 재생 중입니다 — 클릭해서 소리 켜기
-        </button>
-      </div>
-
-      <!-- 유튜브식 클릭 재생바 -->
-      <div class="seek-bar-container" id="seekBarContainer">
-        <span id="timeCurrent" class="time-label">0:00</span>
-        <div id="seekBarTrack" class="seek-bar-track" title="클릭한 위치로 이동 (방 전체 동기화)">
-          <div id="seekBarFill" class="seek-bar-fill"></div>
-          <div id="seekBarThumb" class="seek-bar-thumb"></div>
-        </div>
-        <span id="timeDuration" class="time-label">0:00</span>
-      </div>
-
-      <!-- 현재 재생 바 -->
-      <div class="now-playing-bar">
-        <div class="now-playing-info">
-          <span class="badge-live" id="syncStatusBadge">대기 중</span>
-          <h2 id="nowPlayingTitle">재생 중인 영상이 없습니다</h2>
-          <p id="nowPlayingMeta" class="now-playing-meta">플레이리스트에서 곡을 선택해 주세요</p>
-        </div>
-        <div class="player-controls">
-          <button id="prevTrackBtn" class="btn btn-ghost" title="이전 곡">⏮ 이전</button>
-          <button id="playPauseBtn" class="btn btn-primary" title="모두 재생/일시정지">▶ 재생</button>
-          <button id="nextTrackBtn" class="btn btn-ghost" title="다음 곡">⏭ 다음</button>
-          <button id="shuffleBtn" class="btn btn-ghost" title="셔플 재생 켜기/끄기">🔀 셔플</button>
-          <button id="resyncBtn" class="btn btn-ghost" title="방장과 시간 다시 맞추기">🔄 싱크</button>
-          <button id="pipToggleBtn" class="btn btn-secondary" title="제목만 나오는 스포티파이식 얇은 미니바 PiP 열기">🗗 미니바 PiP</button>
-        </div>
-      </div>
-
-      <!-- 접속 중인 친구 목록 & 채팅(날아가는 코멘트) & 활동 로그 -->
-      <div class="bottom-panels">
-        <div class="panel members-panel">
-          <div class="panel-header">
-            <h3>함께 듣는 친구 (<span id="memberCount">1</span>)</h3>
-          </div>
-          <ul id="membersList" class="members-list"></ul>
-        </div>
-
-        <div class="panel chat-panel">
-          <div class="panel-header chat-panel-header">
-            <h3>채팅 &amp; 날아가는 코멘트</h3>
-            <button id="danmakuToggleBtn" class="btn-icon-sm" title="영상 위 코멘트 표시 켜기/끄기">💬 탄막 ON</button>
-          </div>
-          <ul id="chatList" class="chat-list"></ul>
-          <div class="chat-input-row">
-            <input id="chatInput" type="text" placeholder="메시지 입력 (영상 위로 날아갑니다)..." maxlength="120" />
-            <button id="chatSendBtn" class="btn btn-primary btn-sm">전송</button>
-          </div>
-        </div>
-
-        <div class="panel log-panel">
-          <div class="panel-header">
-            <h3>실시간 활동</h3>
-          </div>
-          <ul id="activityLog" class="activity-log"></ul>
-        </div>
-      </div>
-    </section>
-
-    <!-- 오른쪽: 공유 플레이리스트 관리 -->
-    <aside class="playlist-section">
-      <div class="playlist-header">
-        <div class="playlist-tabs-row">
-          <select id="playlistSelect" class="playlist-select" aria-label="플레이리스트 선택"></select>
-          <button id="newPlaylistBtn" class="btn btn-sm btn-secondary" title="새 플레이리스트 만들기">+ 새 플리</button>
-        </div>
-        <div class="playlist-sub-actions">
-          <button id="savePlaylistBtn" class="btn btn-xs btn-primary" title="현재 플리를 저장 목록에 보관">💾 플리 저장</button>
-          <button id="openSavedPlaylistsBtn" class="btn btn-xs btn-ghost" title="저장된 플리 중 선택해서 불러오기">📂 저장된 플리 (<span id="savedCountBadge">0</span>)</button>
-          <button id="deletePlaylistBtn" class="btn btn-xs btn-ghost danger" title="현재 플리 삭제">🗑 삭제</button>
-        </div>
-      </div>
-
-      <!-- 영상 추가 영역 (링크 / 검색) -->
-      <div class="add-track-box">
-        <div class="add-tabs">
-          <button class="add-tab active" data-tab="url">링크 / 플리 / 라이브</button>
-          <button class="add-tab" data-tab="search">유튜브 검색</button>
-        </div>
-
-        <!-- 탭 1: 링크 및 재생목록 URL -->
-        <div id="tabUrl" class="add-tab-content">
-          <div class="input-row">
-            <input id="videoUrlInput" type="text" placeholder="유튜브 영상, 라이브, 재생목록 URL..." />
-            <button id="addVideoUrlBtn" class="btn btn-primary btn-sm">추가</button>
-          </div>
-          <p class="tab-hint">일반 영상 · 라이브(/live/) · 쇼츠 · 재생목록(list=...) URL 지원</p>
-        </div>
-
-        <!-- 탭 2: 로그인 없는 유튜브 검색 -->
-        <div id="tabSearch" class="add-tab-content hidden">
-          <div class="input-row">
-            <input id="ytSearchInput" type="text" placeholder="노래 제목이나 가수 검색 (로그인 불필요)" />
-            <button id="ytSearchBtn" class="btn btn-primary btn-sm">검색</button>
-            <button id="closeSearchBtn" class="btn btn-ghost btn-sm hidden" title="검색 결과 닫기">✕</button>
-          </div>
-          <ul id="searchResultsList" class="search-results hidden"></ul>
-        </div>
-      </div>
-
-      <!-- 플레이리스트 곡 목록 -->
-      <div class="track-list-header">
-        <span id="trackCountLabel">0곡</span>
-        <span class="hint">클릭하면 모든 친구에게 즉시 재생됩니다</span>
-      </div>
-      <ul id="trackList" class="track-list"></ul>
-    </aside>
-  </main>
-
-  <!-- 저장된 플레이리스트 모달 -->
-  <div id="savedPlaylistsModal" class="modal hidden">
-    <div class="modal-backdrop"></div>
-    <div class="modal-content">
-      <div class="modal-header">
-        <h2>저장된 플레이리스트 선택</h2>
-        <button class="modal-close" data-close="savedPlaylistsModal">✕</button>
-      </div>
-      <div class="modal-body">
-        <p class="modal-desc">
-          저장해 둔 플레이리스트 중 하나를 선택해 현재 방으로 불러와 바로 들을 수 있습니다.
-        </p>
-        <div id="savedPlaylistsContainer" class="yt-playlist-grid">
-          <p class="muted">저장된 플레이리스트가 없습니다.</p>
-        </div>
-      </div>
     </div>
-  </div>
 
-  <!-- 클라우드 DB(Firebase) 선택 설정 모달 -->
-  <div id="dbSettingsModal" class="modal hidden">
-    <div class="modal-backdrop"></div>
-    <div class="modal-content">
-      <div class="modal-header">
-        <h2>서버(클라우드) 저장 설정 (선택 사항)</h2>
-        <button class="modal-close" data-close="dbSettingsModal">✕</button>
-      </div>
-      <div class="modal-body">
-        <p class="modal-desc">
-          기본적으로 저장한 플리는 브라우저와 현재 방에 저장됩니다.<br />
-          다른 기기나 다음 날에도 모두가 공용 서버에서 플리를 불러오게 하려면 <strong>Firebase Realtime Database URL</strong>을 입력하세요.
-        </p>
-        <div class="form-group">
-          <label for="firebaseUrlInput">Firebase Realtime Database URL</label>
-          <input id="firebaseUrlInput" type="text" placeholder="https://your-project-default-rtdb.firebaseio.com" />
+    <!-- 메인 앱 컨테이너 -->
+    <div class="container">
+        <header>
+            <div class="header-title">
+                <h1>⚾ KBO 단장 시뮬레이터</h1>
+                <span class="version-pill">v1.0</span>
+                <span id="header-room-badge" class="room-badge" style="display:none;"></span>
+            </div>
+            <div class="status-bar">
+                <span id="current-year">2026년</span>
+                <span class="status-divider">|</span>
+                <span id="my-team-badge">삼성 라이온즈</span>
+                <span class="status-divider">|</span>
+                <span id="gm-level-badge" class="gm-level-badge">단장 Lv.1 (0/50)</span>
+                <span class="status-divider">|</span>
+                <span>연봉: <span id="total-salary" class="status-cap">0억 / 120억</span></span>
+                <span class="status-divider">|</span>
+                <span id="current-phase-badge" class="status-phase">1분기 준비</span>
+            </div>
+        </header>
+
+        <nav>
+            <button class="nav-btn active" data-tab="roster" onclick="BGM.App.switchTab('roster')">선수단 (<span id="roster-count">0</span>)</button>
+            <button class="nav-btn" data-tab="war" onclick="BGM.App.switchTab('war')">📊 WAR 리더보드</button>
+            <button class="nav-btn" data-tab="season" onclick="BGM.App.switchTab('season')">시즌진행</button>
+            <button class="nav-btn" data-tab="market" onclick="BGM.App.switchTab('market')">영입</button>
+            <button class="nav-btn" data-tab="trade" onclick="BGM.App.switchTab('trade')">AI 트레이드</button>
+            <button class="nav-btn" data-tab="myTrade" onclick="BGM.App.switchTab('myTrade')">🔄 내 선수 트레이드</button>
+            <button class="nav-btn" data-tab="offseason" onclick="BGM.App.switchTab('offseason')">오프시즌</button>
+            <button class="nav-btn" data-tab="history" onclick="BGM.App.switchTab('history')">역사</button>
+            <button class="nav-btn" data-tab="saveload" onclick="BGM.App.switchTab('saveload')">저장</button>
+
+            <div class="nav-spacer">
+                <button class="btn btn-xs btn-outline" onclick="BGM.App.showHelp('exp')">❓ 경험치/노련함</button>
+                <button class="btn btn-xs btn-warning" onclick="BGM.App.clearGameCache()">🧹 캐시정리</button>
+                <button class="btn btn-xs btn-purple" onclick="BGM.App.openCheatModal()">🕹️ 치트키</button>
+                <button class="btn btn-xs btn-info" onclick="BGM.App.openPipWindow()">📺 PIP</button>
+            </div>
+        </nav>
+
+        <!-- 1. 선수단 탭 -->
+        <section id="roster" class="tab-content active">
+            <div id="roster-kpi-grid" class="kpi-grid"></div>
+
+            <div class="notice-box gold">
+                ⭐ <b>v1.0 경험치(EXP) &amp; 노련함 시스템</b>: 능력치(1~15)와 별도로 경기 출전을 통해 경험치가 쌓입니다.
+                레벨이 오를수록 <b>노련함 보정(Lv.1 +0.00 ~ Lv.10 +2.00)</b>이 실효 기량·팀 전력·WAR에 더해집니다.
+                (능력치 비중 ~80~85% &gt; 경험치 비중 ~15~20%) — 선수를 <b>더블클릭</b>하면 상세 약력/WAR 그래프를 볼 수 있습니다.
+            </div>
+
+            <div class="toolbar-row">
+                <div class="sub-nav">
+                    <button class="pos-filter active" onclick="BGM.App.filterRoster('ALL', this)">전체</button>
+                    <button class="pos-filter" onclick="BGM.App.filterRoster('1군', this)">1군 (28)</button>
+                    <button class="pos-filter" onclick="BGM.App.filterRoster('2군', this)">2군</button>
+                    <button class="pos-filter" onclick="BGM.App.filterRoster('선발', this)">선발</button>
+                    <button class="pos-filter" onclick="BGM.App.filterRoster('불펜', this)">불펜</button>
+                    <button class="pos-filter" onclick="BGM.App.filterRoster('포수', this)">포수</button>
+                    <button class="pos-filter" onclick="BGM.App.filterRoster('내야수', this)">내야</button>
+                    <button class="pos-filter" onclick="BGM.App.filterRoster('외야수', this)">외야</button>
+                    <button class="pos-filter" onclick="BGM.App.filterRoster('POSTING', this)">✈️ 포스팅/MLB</button>
+                </div>
+                <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                    <input type="text" class="search-input" placeholder="이름/포지션 검색..." oninput="BGM.App.onRosterSearch(this.value)" />
+                    <span style="font-size:0.76rem; font-weight:700; color:var(--accent-blue);">긴급보충: <b id="emergency-refill-text">0</b>/3</span>
+                    <button class="btn btn-xs btn-info" onclick="BGM.Engine.autoFillMissingPlayers(); BGM.UI.updateUI();">🛠️ 보충</button>
+                    <button class="btn btn-xs btn-warning" onclick="BGM.App.autoAssignFirstTier()">⚡ 자동 최적화</button>
+                </div>
+            </div>
+
+            <div class="table-responsive">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>구분 (슬롯)</th>
+                            <th>포지션</th>
+                            <th>이름</th>
+                            <th>나이 (근속)</th>
+                            <th>능력치 <button class="sort-btn" onclick="BGM.App.toggleRosterSort('current')">▲▼</button></th>
+                            <th>경험치(노련함) <button class="sort-btn" onclick="BGM.App.toggleRosterSort('exp')">▲▼</button></th>
+                            <th>실효 기량 <button class="sort-btn" onclick="BGM.App.toggleRosterSort('effective')">▲▼</button></th>
+                            <th>잠재력 <button class="sort-btn" onclick="BGM.App.toggleRosterSort('potential')">▲▼</button></th>
+                            <th>시즌 WAR <button class="sort-btn" onclick="BGM.App.toggleRosterSort('warSeason')">▲▼</button></th>
+                            <th>연봉/계약 <button class="sort-btn" onclick="BGM.App.toggleRosterSort('salary')">▲▼</button></th>
+                            <th>보호</th>
+                            <th>엔트리 관리</th>
+                        </tr>
+                    </thead>
+                    <tbody id="roster-list"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- 2. 전용 WAR 리더보드 탭 -->
+        <section id="war" class="tab-content">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                <h2 style="font-size:1.15rem;">📊 KBO 리그 WAR 리더보드 (능력치 vs 노련함 기여)</h2>
+                <button class="btn btn-xs btn-outline" onclick="BGM.App.showHelp('war')">❓ WAR 계산식 보기</button>
+            </div>
+
+            <div id="war-kpi-grid" class="kpi-grid"></div>
+
+            <div class="toolbar-row">
+                <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                    <div class="sub-nav">
+                        <button class="war-pos-btn active" onclick="BGM.App.setWarFilter('ALL', this)">전체</button>
+                        <button class="war-pos-btn" onclick="BGM.App.setWarFilter('pitcher', this)">⚾ 투수</button>
+                        <button class="war-pos-btn" onclick="BGM.App.setWarFilter('batter', this)">🏏 타자</button>
+                    </div>
+                    <div class="sub-nav">
+                        <button class="war-metric-btn active" onclick="BGM.App.setWarMetric('season', this)">시즌 WAR</button>
+                        <button class="war-metric-btn" onclick="BGM.App.setWarMetric('career', this)">통산 WAR</button>
+                        <button class="war-metric-btn" onclick="BGM.App.setWarMetric('exp', this)">⭐ 노련함 기여순</button>
+                    </div>
+                </div>
+                <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                    <select id="war-team-filter" class="select-sm" onchange="BGM.App.setWarTeamFilter(this.value)">
+                        <option value="ALL">전체 구단</option>
+                    </select>
+                    <input type="text" class="search-input" placeholder="선수/구단 검색..." oninput="BGM.App.setWarSearch(this.value)" />
+                    <select class="select-sm" onchange="BGM.App.setWarLimit(this.value)">
+                        <option value="20">TOP 20</option>
+                        <option value="30" selected>TOP 30</option>
+                        <option value="50">TOP 50</option>
+                        <option value="100">TOP 100</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="war-legend" style="margin-bottom:8px;">
+                <span><i class="war-dot" style="background:#2563eb;"></i>능력치 WAR 기여</span>
+                <span><i class="war-dot" style="background:#f59e0b;"></i>노련함(EXP) WAR 기여</span>
+                <span><i class="war-dot" style="background:#ef4444;"></i>마이너스 WAR</span>
+                <span style="margin-left:auto;">※ 선수 행 더블클릭 → 상세 연도별 그래프</span>
+            </div>
+
+            <div class="table-responsive">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>순위</th>
+                            <th>포지션</th>
+                            <th>이름</th>
+                            <th>소속 구단</th>
+                            <th>순수 능력</th>
+                            <th>경험치(노련함)</th>
+                            <th>WAR 분포 (막대 그래프)</th>
+                            <th>보조 WAR</th>
+                        </tr>
+                    </thead>
+                    <tbody id="war-rank-list"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- 3. 시즌 진행 탭 -->
+        <section id="season" class="tab-content">
+            <div class="notice-box" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                <div>
+                    <b>👥 참가 단장 준비 현황</b>
+                    <div id="season-ready-status-list" style="margin-top:5px; display:flex; gap:6px; flex-wrap:wrap;"></div>
+                </div>
+                <button class="btn btn-sm btn-warning" onclick="BGM.App.toggleSeasonReady()">✋ 준비 상태 변경</button>
+            </div>
+
+            <div class="season-step-banner">
+                <div>
+                    <div id="banner-phase-title" class="banner-title">📌 현재 진행 단계: 1분기 준비</div>
+                    <div id="banner-power-line" class="banner-power"></div>
+                    <div id="banner-phase-desc" class="banner-desc">아래 버튼을 눌러 시즌을 진행하세요.</div>
+                </div>
+            </div>
+
+            <div class="season-actions">
+                <button id="sim-q1-btn" class="btn" onclick="BGM.Engine.simulateQuarter(1)">1. 1분기 (1~36G)</button>
+                <button id="trade-btn-1" class="btn btn-warning" onclick="BGM.App.switchTab('trade')" disabled>트레이드 검토</button>
+                <button id="sim-q2-btn" class="btn" onclick="BGM.Engine.simulateQuarter(2)" disabled>2. 2분기 (37~72G)</button>
+                <button id="trade-btn-2" class="btn btn-warning" onclick="BGM.App.switchTab('trade')" disabled>트레이드 검토</button>
+                <button id="sim-q3-btn" class="btn" onclick="BGM.Engine.simulateQuarter(3)" disabled>3. 3분기 (73~108G)</button>
+                <button id="trade-btn-3" class="btn btn-warning" onclick="BGM.App.switchTab('trade')" disabled>트레이드 검토</button>
+                <button id="sim-q4-btn" class="btn" onclick="BGM.Engine.simulateQuarter(4)" disabled>4. 4분기 (109~144G)</button>
+                <button id="ps-btn" class="btn btn-purple" onclick="BGM.Engine.advancePostseason()" disabled>🏆 포스트시즌</button>
+                <button id="next-year-btn" class="btn btn-success" onclick="BGM.Engine.prepareOffseason()" disabled>오프시즌 진입</button>
+                <button id="start-new-season-btn" class="btn btn-info" onclick="BGM.Engine.startNextSeason()" disabled>다음 시즌 개막</button>
+            </div>
+
+            <h3 style="margin-bottom:6px; font-size:0.95rem;">📝 시즌 진행 로그</h3>
+            <div id="game-log" class="log-box"></div>
+
+            <h3 style="margin-bottom:6px; font-size:0.95rem;">🏆 리그 순위표 (실효 전력 = 능력치 + 노련함 보너스)</h3>
+            <div class="table-responsive" style="margin-bottom:18px;">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>순위</th><th>팀명</th><th>담당자</th><th>실효 전력 (경험치)</th><th>연봉 / 캡</th><th>승</th><th>패</th><th>무</th><th>승률</th>
+                        </tr>
+                    </thead>
+                    <tbody id="standings-list"></tbody>
+                </table>
+            </div>
+
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                <h3 style="font-size:0.95rem;">🔥 시즌 WAR TOP 10</h3>
+                <button class="btn btn-xs btn-outline" onclick="BGM.App.switchTab('war')">전체 WAR 리더보드 보기 →</button>
+            </div>
+            <div class="table-responsive">
+                <table>
+                    <thead>
+                        <tr><th>순위</th><th>포지션</th><th>이름</th><th>소속</th><th>능력 / Lv</th><th>시즌 WAR</th><th>통산</th></tr>
+                    </thead>
+                    <tbody id="season-war-mini-list"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- 4. 영입 시장 탭 -->
+        <section id="market" class="tab-content">
+            <div class="sub-nav" style="margin-bottom:10px;">
+                <button class="market-btn active" onclick="BGM.App.switchMarket('foreign', this)">외국인 용병 (1년 계약 · 최대 2명)</button>
+                <button class="market-btn" onclick="BGM.App.switchMarket('fa', this)">FA 시장 (최대 3명 영입)</button>
+            </div>
+            <div class="draft-order-banner">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+                    <span id="foreign-order-text"></span>
+                    <button id="market-pass-btn" class="btn btn-xs btn-danger" onclick="BGM.App.passMarket()">✋ 영입 포기 (Pass)</button>
+                </div>
+            </div>
+            <div class="table-responsive">
+                <table>
+                    <thead>
+                        <tr><th>포지션</th><th>이름</th><th>나이</th><th>능력치</th><th>경험치(노련함)</th><th>잠재력</th><th>연봉</th><th>계약</th><th>영입</th></tr>
+                    </thead>
+                    <tbody id="market-list"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- 5. AI 트레이드 탭 -->
+        <section id="trade" class="tab-content">
+            <h2 style="font-size:1.1rem; margin-bottom:8px;">🤝 AI 구단 트레이드 제안서 (분기당 최대 5장)</h2>
+            <div id="trade-block-container"></div>
+        </section>
+
+        <!-- 6. 내 선수 트레이드 블록 탭 -->
+        <section id="myTrade" class="tab-content">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; flex-wrap:wrap; gap:6px;">
+                <h2 style="font-size:1.1rem;">🔄 내 선수 트레이드 블록 (연 1회 체결)</h2>
+                <div id="my-trade-status-badge"></div>
+            </div>
+            <div class="mytrade-layout">
+                <div class="mytrade-left">
+                    <div class="sub-nav" style="margin-bottom:8px;">
+                        <button class="mytrade-filter active" onclick="BGM.App.filterMyTradeRoster('ALL', this)">전체</button>
+                        <button class="mytrade-filter" onclick="BGM.App.filterMyTradeRoster('선발', this)">선발</button>
+                        <button class="mytrade-filter" onclick="BGM.App.filterMyTradeRoster('불펜', this)">불펜</button>
+                        <button class="mytrade-filter" onclick="BGM.App.filterMyTradeRoster('포수', this)">포수</button>
+                        <button class="mytrade-filter" onclick="BGM.App.filterMyTradeRoster('내야수', this)">내야</button>
+                        <button class="mytrade-filter" onclick="BGM.App.filterMyTradeRoster('외야수', this)">외야</button>
+                    </div>
+                    <div class="table-responsive" style="max-height:480px; overflow-y:auto;">
+                        <table style="min-width:520px;">
+                            <thead>
+                                <tr><th>선택</th><th>구분</th><th>포지션</th><th>이름</th><th>나이</th><th>능력</th><th>Lv</th><th>연봉</th><th>가치</th></tr>
+                            </thead>
+                            <tbody id="my-trade-roster-list"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="mytrade-right">
+                    <div id="my-trade-selected-banner" class="notice-box" style="display:none; margin-bottom:0;">
+                        <div id="my-trade-selected-info"></div>
+                    </div>
+                    <div id="trade-block-offers-container"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 7. 오프시즌 탭 -->
+        <section id="offseason" class="tab-content">
+            <h2 style="font-size:1.05rem; margin-bottom:6px;">✈️ 해외 포스팅 요청</h2>
+            <div id="posting-requests-container" style="margin-bottom:18px;"></div>
+
+            <h2 style="font-size:1.05rem; margin-bottom:6px;">1. 만료 선수 재계약 협상</h2>
+            <div class="table-responsive" style="margin-bottom:18px;">
+                <table>
+                    <thead><tr><th>포지션</th><th>이름</th><th>나이</th><th>능력</th><th>잠재력</th><th>계약 선택지</th></tr></thead>
+                    <tbody id="resign-list"></tbody>
+                </table>
+            </div>
+
+            <h2 style="font-size:1.05rem; margin-bottom:6px;">2. 신인 드래프트</h2>
+            <div class="draft-order-banner" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+                <span id="draft-picks-status"></span>
+                <button id="draft-pass-btn" class="btn btn-xs btn-danger" onclick="BGM.App.passDraft()">✋ 드래프트 포기</button>
+            </div>
+            <div class="table-responsive">
+                <table>
+                    <thead><tr><th>포지션</th><th>이름</th><th>나이</th><th>능력</th><th>잠재력</th><th>계약금</th><th>지명</th></tr></thead>
+                    <tbody id="draft-list"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- 8. 역사 탭 -->
+        <section id="history" class="tab-content">
+            <h2 style="font-size:1.1rem; margin-bottom:8px;">📜 KBO 역대 기록실</h2>
+            <div class="sub-nav" style="margin-bottom:12px;">
+                <button id="hist-btn-seasons" class="active" onclick="BGM.App.switchHistorySubTab('seasons')">🏆 시즌별 순위표</button>
+                <button id="hist-btn-stats" onclick="BGM.App.switchHistorySubTab('stats')">📊 구단별 역대 통계</button>
+                <button id="hist-btn-hof" onclick="BGM.App.switchHistorySubTab('hof')">🏛️ 영구결번 / 명예의 전당 / MLB</button>
+            </div>
+
+            <div id="history-seasons-view"><div id="history-seasons-container"></div></div>
+            <div id="history-stats-view" style="display:none;">
+                <div class="table-responsive">
+                    <table>
+                        <thead><tr><th>구단명</th><th>담당</th><th>누적 시즌</th><th>우승</th><th>준우승</th><th>평균 순위</th></tr></thead>
+                        <tbody id="history-stats-list"></tbody>
+                    </table>
+                </div>
+            </div>
+            <div id="history-hof-view" style="display:none;">
+                <div id="hof-legacy-bonuses-box" class="notice-box green"></div>
+                <h3 style="font-size:0.95rem; color:var(--accent-gold); margin-bottom:6px;">🥇 구단 영구결번 (팀 누적 WAR 100+)</h3>
+                <div id="hof-retired-list" class="hof-grid"></div>
+                <h3 style="font-size:0.95rem; color:var(--accent-blue); margin-bottom:6px;">🏛️ 명예의 전당 (팀 누적 WAR 50+)</h3>
+                <div id="hof-hall-list" class="hof-grid"></div>
+                <h3 style="font-size:0.95rem; color:var(--accent-purple); margin-bottom:6px;">✈️ MLB 진출 선수단</h3>
+                <div id="hof-mlb-list" class="hof-grid"></div>
+            </div>
+        </section>
+
+        <!-- 9. 저장/불러오기 탭 -->
+        <section id="saveload" class="tab-content">
+            <h2 style="font-size:1.1rem; margin-bottom:12px;">💾 저장 / 불러오기 &amp; 최적화</h2>
+            <div class="card-grid">
+                <div class="trade-card">
+                    <b>현재 진행 상황 저장</b>
+                    <p style="font-size:0.8rem; color:var(--text-muted);">현재 구단/선수/경험치/WAR/역사 전체를 .json 파일로 다운로드합니다.</p>
+                    <button class="btn btn-info" onclick="BGM.App.saveGameFile()">💾 JSON 파일 저장</button>
+                </div>
+                <div class="trade-card">
+                    <b>저장 파일 불러오기</b>
+                    <p style="font-size:0.8rem; color:var(--text-muted);">v1.0 및 구버전 세이브 파일 모두 자동 호환 변환되어 로드됩니다.</p>
+                    <input type="file" accept=".json,application/json" onchange="BGM.App.loadGameFile(this)" />
+                </div>
+                <div class="trade-card">
+                    <b>메모리 &amp; 로그 최적화</b>
+                    <p style="font-size:0.8rem; color:var(--text-muted);">오래된 로그와 저능력치 비활성 2군 선수를 정리합니다. (500명 상한)</p>
+                    <button class="btn btn-warning" onclick="BGM.App.clearGameCache()">🧹 캐시 정리 실행</button>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <!-- 플로팅 PIP 대시보드 -->
+    <div id="pip-window" class="pip-window">
+        <div class="pip-header">
+            <span>📺 PIP 미니 대시보드</span>
+            <div style="display:flex; gap:4px;">
+                <button class="btn btn-xs btn-neutral" onclick="BGM.App.togglePipMinimize()">_</button>
+                <button class="btn btn-xs btn-danger" onclick="BGM.App.closePipWindow()">✕</button>
+            </div>
         </div>
-      </div>
-      <div class="modal-footer">
-        <button id="saveDbSettingsBtn" class="btn btn-primary">저장</button>
-      </div>
+        <div class="pip-body">
+            <div class="pip-tabs">
+                <button id="pip-tab-alert" class="pip-tab-btn active" onclick="BGM.App.switchPipTab('alert')">알림/음량</button>
+                <button id="pip-tab-lineup" class="pip-tab-btn" onclick="BGM.App.switchPipTab('lineup')">라인업</button>
+                <button id="pip-tab-chat" class="pip-tab-btn" onclick="BGM.App.switchPipTab('chat')">채팅</button>
+            </div>
+            <div id="pip-panel-alert">
+                <div id="pip-alert-box" class="pip-alert-box">🔔 대기 중</div>
+                <div style="display:flex; align-items:center; gap:8px;">
+                    <span>효과음</span>
+                    <input type="range" min="0" max="100" value="40" style="flex:1;" oninput="BGM.App.updateSoundVolume(this.value)" />
+                    <span id="pip-sound-vol-text">40%</span>
+                </div>
+            </div>
+            <div id="pip-panel-lineup" style="display:none;">
+                <select id="pip-team-select" class="select-sm" style="width:100%; margin-bottom:6px;" onchange="BGM.UI.renderPipUI()"></select>
+                <div id="pip-lineup-container"></div>
+            </div>
+            <div id="pip-panel-chat" style="display:none;">
+                <div id="pip-chat-log" class="chat-log"></div>
+                <div style="display:flex; gap:4px;">
+                    <input type="text" id="pip-chat-input" class="search-input" style="flex:1; min-width:0;" placeholder="메시지 입력..." />
+                    <button class="btn btn-xs" onclick="BGM.App.sendChat()">전송</button>
+                </div>
+            </div>
+        </div>
     </div>
-  </div>
 
-  <!-- 유튜브 재생목록 ID 추출용 숨김 플레이어 -->
-  <div id="ytPlaylistExtractorWrap" style="position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;overflow:hidden;pointer-events:none;">
-    <div id="ytPlaylistExtractor"></div>
-  </div>
+    <div id="toast-container" class="toast-container"></div>
 
-  <!-- 토스트 알림 -->
-  <div id="toastContainer" class="toast-container"></div>
-
-  <!-- 폴백용 화면 내 얇은 미니바 (Document PiP 미지원 브라우저용) -->
-  <div id="fallbackPipBar" class="fallback-pip-bar hidden">
-    <div id="fallbackPipDrawer" class="fallback-pip-drawer hidden">
-      <div class="fallback-pip-search">
-        <input id="fallbackPipSearchInput" type="text" placeholder="유튜브 검색 후 바로 추가..." />
-        <button id="fallbackPipSearchBtn" class="btn btn-xs btn-primary">검색</button>
-      </div>
-      <ul id="fallbackPipSearchResults" class="fallback-pip-playlist hidden"></ul>
-      <ul id="fallbackPipPlaylist" class="fallback-pip-playlist"></ul>
-    </div>
-    <div class="pip-progress-bg" id="fallbackPipProgressBg">
-      <div class="pip-progress-fill" id="fallbackPipProgressFill"></div>
-    </div>
-    <div class="pip-content">
-      <div class="pip-title" id="fallbackPipTitle">재생 중인 곡 없음</div>
-      <div class="pip-volume-wrap">
-        <button id="fallbackPipMuteBtn" class="pip-btn" title="음소거/해제">🔊</button>
-        <input id="fallbackPipVolume" class="pip-volume-slider" type="range" min="0" max="100" value="100" title="음량 조절" />
-      </div>
-      <div class="pip-controls">
-        <button id="fallbackPipPrev" class="pip-btn" title="이전 곡">⏮</button>
-        <button id="fallbackPipPlay" class="pip-btn play" title="재생/일시정지">▶</button>
-        <button id="fallbackPipNext" class="pip-btn" title="다음 곡">⏭</button>
-        <button id="fallbackPipListBtn" class="pip-btn" title="재생목록/검색 펼치기">▲</button>
-        <button id="fallbackPipClose" class="pip-btn close" title="닫기">✕</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- 앱 스크립트 -->
-  <script src="config.js?v=17"></script>
-  <script src="js/youtube-api.js?v=17"></script>
-  <script src="js/sync-engine.js?v=17"></script>
-  <script src="js/player-sync.js?v=17"></script>
-  <script src="js/app.js?v=17"></script>
+    <!-- 클래식 스크립트 로딩 (file:// 더블클릭 & GitHub Pages 모두 호환) -->
+    <script src="js/constants.js"></script>
+    <script src="js/state.js"></script>
+    <script src="js/ui-charts.js"></script>
+    <script src="js/engine.js"></script>
+    <script src="js/network.js"></script>
+    <script src="js/ui-render.js"></script>
+    <script src="js/app.js"></script>
 </body>
 </html>

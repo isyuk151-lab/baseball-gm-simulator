@@ -1,0 +1,358 @@
+/* KBO GM Simulator v1.0 - Centralized State & Pure Helpers */
+(function (root) {
+    const C = root.BGM.C;
+
+    function createInitialPsData() {
+        return {
+            top5: [], currentRound: 'WC', gameNum: 1,
+            teamA: null, teamB: null, winsA: 0, winsB: 0, targetWins: 0,
+            wcWinner: null, wcLoser: null, semiWinner: null, semiPoLoser: null,
+            poWinner: null, poLoser: null, ksWinner: null, ksRunnerUp: null
+        };
+    }
+
+    const State = {
+        // Network / Session
+        peer: null,
+        myPeerId: '',
+        isHost: true,
+        isSingleMode: false,
+        guestConns: [],
+        hostConn: null,
+        playersInRoom: [],
+        myGMName: '단장',
+        myTeamName: '삼성 라이온즈',
+        mySeasonReady: false,
+
+        // Game Core
+        currentYear: 2026,
+        phase: 'Q1_READY',
+        salaryCap: 120,
+        playoffCapBonus: 0,
+        gmLevel: 1,
+        gmExp: 0,
+
+        // Maps
+        teamDeadCapMap: {},
+        teamLastSeasonCapPenaltyMap: {},
+        directTradeUsedMap: {},
+        emergencyRefillCountMap: {},
+        aiOverCapYearsMap: {},
+        aiTeamLifecycleMap: {},
+        postedPlayersMap: {},
+        postingCandidatesMap: {},
+        teamHallOfFameMap: {},
+        allTeamRosters: {},
+        resignCandidatesMap: {},
+        tradeProposalsMap: {},
+        faSignedCountMap: {},
+        foreignSignedCountMap: {},
+        draftPicksCountMap: {},
+        draftPassedMap: {},
+
+        // Lists / Objects
+        marketPool: { foreign: [], fa: [] },
+        marketPreviewSummary: {},
+        draftPool: [],
+        foreignDraftOrder: [],
+        marketPassedMap: { foreign: {}, fa: {} },
+        marketTurnIdx: { foreign: 0, fa: 0 },
+        standings: [],
+        seasonHistory: [],
+        psData: createInitialPsData(),
+        logs: [],
+        chats: [],
+
+        // UI State
+        currentTab: 'roster',
+        currentPosFilter: 'ALL',
+        rosterSearchQuery: '',
+        rosterSortField: 'effective',
+        rosterSortOrder: 'desc',
+        currentMarketType: 'foreign',
+        myTradePosFilter: 'ALL',
+        selectedMyTradePlayerId: null,
+        currentTradeBlockOffers: [],
+        warViewPos: 'ALL',       // ALL | pitcher | batter
+        warViewMetric: 'season', // season | career | exp
+        warViewTeam: 'ALL',      // ALL | teamName
+        warViewSearch: '',
+        warViewLimit: 30,
+        historySubTab: 'seasons',
+        soundVolume: 0.4,
+        pipTab: 'alert',
+        latestAlert: '시즌을 시작할 준비가 되었습니다.'
+    };
+
+    // ─── Pure Utility Helpers ───────────────────────────────────
+    let _idSeq = 0;
+    function uid(prefix = 'p') {
+        _idSeq = (_idSeq + 1) % 1000000;
+        if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+            return `${prefix}_${crypto.randomUUID().slice(0, 8)}`;
+        }
+        return `${prefix}_${Date.now().toString(36)}_${_idSeq.toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    }
+
+    function escHTML(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, ch => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[ch]));
+    }
+
+    function clamp(val, min, max) {
+        return Math.max(min, Math.min(max, val));
+    }
+
+    function round1(val) {
+        return Math.round((Number(val) || 0) * 10) / 10;
+    }
+
+    function round2(val) {
+        return Math.round((Number(val) || 0) * 100) / 100;
+    }
+
+    function randInt(min, max) {
+        return Math.floor(Math.random() * (max - min + 1)) + min;
+    }
+
+    function pickRandom(arr) {
+        return arr[Math.floor(Math.random() * arr.length)];
+    }
+
+    function getRandomKoreanName() {
+        return pickRandom(C.KOR_LAST_NAMES) + pickRandom(C.KOR_FIRST_NAMES);
+    }
+
+    function getRandomForeignName() {
+        return `${pickRandom(C.FOREIGN_FIRST)} ${pickRandom(C.FOREIGN_LAST)}`;
+    }
+
+    function valToGrade(val) {
+        const idx = clamp(Math.round(Number(val) || 1) - 1, 0, C.SUB_GRADES.length - 1);
+        return C.SUB_GRADES[idx];
+    }
+
+    function gradeToVal(g) {
+        if (typeof g === 'number' && !Number.isNaN(g)) return g;
+        const idx = C.SUB_GRADES.indexOf(g);
+        return idx !== -1 ? idx + 1 : 6;
+    }
+
+    function safeWinRateNum(wins, losses) {
+        const denom = (Number(wins) || 0) + (Number(losses) || 0);
+        return denom > 0 ? (Number(wins) || 0) / denom : 0;
+    }
+
+    function formatWinRate(wins, losses) {
+        return safeWinRateNum(wins, losses).toFixed(3);
+    }
+
+    // ─── Experience (EXP / 노련함) Helpers ───────────────────────
+    function getExpInfo(expVal) {
+        const exp = Math.max(0, Math.round(Number(expVal) || 0));
+        let current = C.EXP_LEVELS[0];
+        let next = null;
+        for (let i = 0; i < C.EXP_LEVELS.length; i++) {
+            if (exp >= C.EXP_LEVELS[i].minExp) {
+                current = C.EXP_LEVELS[i];
+                next = C.EXP_LEVELS[i + 1] || null;
+            } else {
+                break;
+            }
+        }
+        const progress = next
+            ? clamp((exp - current.minExp) / Math.max(1, next.minExp - current.minExp), 0, 1)
+            : 1;
+        return {
+            exp,
+            level: current.level,
+            bonus: current.bonus,
+            title: current.title,
+            tier: current.tier,
+            nextExp: next ? next.minExp : null,
+            progressPct: Math.round(progress * 100)
+        };
+    }
+
+    function getEffectiveRating(p) {
+        if (!p) return 1;
+        const info = getExpInfo(p.exp);
+        return round2(clamp((Number(p.current) || 1) + info.bonus, 1, 16.5));
+    }
+
+    /**
+     * 구버전 세이브/선수 객체 호환 보장: 누락된 경험치 및 정밀 WAR 필드를 자동 보정
+     */
+    function ensurePlayerFields(p, defaultTeam = '') {
+        if (!p) return p;
+        p.id = p.id || uid('p');
+        p.name = p.name || '무명선수';
+        p.position = C.POSITIONS.includes(p.position) ? p.position : '내야수';
+        p.age = Number(p.age) || 24;
+        p.current = clamp(Number(p.current) || 5, 1, 15);
+        p.potential = clamp(Math.max(p.current, Number(p.potential) || p.current), 1, 15);
+        p.peakCurrent = Math.max(Number(p.peakCurrent) || p.current, p.current);
+        p.startCurrent = Number(p.startCurrent) || p.current;
+        p.seasonStartCurrent = Number(p.seasonStartCurrent) || p.current;
+        p.salary = Math.max(1, Math.round(Number(p.salary) || 1));
+        p.contractYears = Number.isFinite(Number(p.contractYears)) ? Number(p.contractYears) : 1;
+        p.tier = p.tier === 1 ? 1 : (p.tier === 0 ? 0 : 2);
+        p.teamTenure = Number(p.teamTenure) || 1;
+
+        // WAR precision raw values (prevents quarterly rounding drift!)
+        if (typeof p.warSeasonRaw !== 'number') p.warSeasonRaw = Number(p.warSeason) || 0;
+        if (typeof p.warCareerRaw !== 'number') p.warCareerRaw = Number(p.warCareer) || 0;
+        if (typeof p.warExpSeasonRaw !== 'number') p.warExpSeasonRaw = 0;
+        if (typeof p.warExpCareerRaw !== 'number') p.warExpCareerRaw = 0;
+        p.warSeason = round1(p.warSeasonRaw);
+        p.warCareer = round1(p.warCareerRaw);
+        p.warExpSeason = round1(p.warExpSeasonRaw);
+        p.warExpCareer = round1(p.warExpCareerRaw);
+
+        // Experience (EXP) initialization for legacy players
+        if (typeof p.exp !== 'number' || Number.isNaN(p.exp)) {
+            const ageYears = Math.max(0, p.age - 20);
+            const warSeed = Math.max(0, p.warCareerRaw * 16);
+            const mlbSeed = p.hasMLBBadge ? 260 : 0;
+            const legendSeed = p.isLegend ? 110 : 0;
+            const foreignSeed = p.isForeign ? 180 : 0;
+            p.exp = Math.round(ageYears * 45 + warSeed + mlbSeed + legendSeed + foreignSeed);
+        }
+        if (typeof p.expSeason !== 'number') p.expSeason = 0;
+        const info = getExpInfo(p.exp);
+        p.expLevel = info.level;
+        p.veteranBonus = info.bonus;
+        p.effectiveCurrent = round2(clamp(p.current + info.bonus, 1, 16.5));
+
+        if (!p.teamWarMap || typeof p.teamWarMap !== 'object') {
+            p.teamWarMap = defaultTeam ? { [defaultTeam]: p.warCareer } : {};
+        }
+        if (!Array.isArray(p.growthHistory)) p.growthHistory = [];
+        if (!Array.isArray(p.yearlyStats)) p.yearlyStats = [];
+        if (!Array.isArray(p.teamHistory)) {
+            p.teamHistory = defaultTeam ? [{ startYear: State.currentYear, endYear: State.currentYear, team: defaultTeam }] : [];
+        }
+        if (!Array.isArray(p.championships)) p.championships = [];
+        return p;
+    }
+
+    function getFullGameStatePayload() {
+        return {
+            version: C.VERSION,
+            currentYear: State.currentYear,
+            phase: State.phase,
+            salaryCap: State.salaryCap,
+            playoffCapBonus: State.playoffCapBonus,
+            gmLevel: State.gmLevel,
+            gmExp: State.gmExp,
+            teamDeadCapMap: State.teamDeadCapMap,
+            teamLastSeasonCapPenaltyMap: State.teamLastSeasonCapPenaltyMap,
+            directTradeUsedMap: State.directTradeUsedMap,
+            emergencyRefillCountMap: State.emergencyRefillCountMap,
+            aiOverCapYearsMap: State.aiOverCapYearsMap,
+            aiTeamLifecycleMap: State.aiTeamLifecycleMap,
+            postedPlayersMap: State.postedPlayersMap,
+            postingCandidatesMap: State.postingCandidatesMap,
+            teamHallOfFameMap: State.teamHallOfFameMap,
+            allTeamRosters: State.allTeamRosters,
+            marketPool: State.marketPool,
+            marketPreviewSummary: State.marketPreviewSummary,
+            draftPool: State.draftPool,
+            resignCandidatesMap: State.resignCandidatesMap,
+            tradeProposalsMap: State.tradeProposalsMap,
+            faSignedCountMap: State.faSignedCountMap,
+            foreignSignedCountMap: State.foreignSignedCountMap,
+            draftPicksCountMap: State.draftPicksCountMap,
+            draftPassedMap: State.draftPassedMap,
+            foreignDraftOrder: State.foreignDraftOrder,
+            marketPassedMap: State.marketPassedMap,
+            marketTurnIdx: State.marketTurnIdx,
+            standings: State.standings,
+            seasonHistory: State.seasonHistory,
+            playersInRoom: State.playersInRoom,
+            psData: State.psData
+        };
+    }
+
+    function migrateAndApplyState(data) {
+        if (!data || typeof data !== 'object') throw new Error('유효하지 않은 게임 데이터입니다.');
+        State.currentYear = Number(data.currentYear) || 2026;
+        State.phase = data.phase || 'Q1_READY';
+        State.playoffCapBonus = Number(data.playoffCapBonus) || 0;
+        State.gmLevel = Number(data.gmLevel) || 1;
+        State.gmExp = Number(data.gmExp) || 0;
+        State.teamDeadCapMap = data.teamDeadCapMap || {};
+        State.teamLastSeasonCapPenaltyMap = data.teamLastSeasonCapPenaltyMap || {};
+        State.directTradeUsedMap = data.directTradeUsedMap || {};
+        State.emergencyRefillCountMap = data.emergencyRefillCountMap || {};
+        State.aiOverCapYearsMap = data.aiOverCapYearsMap || {};
+        State.aiTeamLifecycleMap = data.aiTeamLifecycleMap || {};
+        State.postedPlayersMap = data.postedPlayersMap || {};
+        State.postingCandidatesMap = data.postingCandidatesMap || {};
+        State.teamHallOfFameMap = data.teamHallOfFameMap || {};
+        State.allTeamRosters = data.allTeamRosters || {};
+        State.marketPool = data.marketPool || { foreign: [], fa: [] };
+        if (!Array.isArray(State.marketPool.foreign)) State.marketPool.foreign = [];
+        if (!Array.isArray(State.marketPool.fa)) State.marketPool.fa = [];
+        State.marketPreviewSummary = data.marketPreviewSummary || {};
+        State.draftPool = Array.isArray(data.draftPool) ? data.draftPool : [];
+        State.resignCandidatesMap = data.resignCandidatesMap || {};
+        State.tradeProposalsMap = data.tradeProposalsMap || {};
+        State.faSignedCountMap = data.faSignedCountMap || {};
+        State.foreignSignedCountMap = data.foreignSignedCountMap || {};
+        State.draftPicksCountMap = data.draftPicksCountMap || {};
+        State.draftPassedMap = data.draftPassedMap || {};
+        State.foreignDraftOrder = Array.isArray(data.foreignDraftOrder) ? data.foreignDraftOrder : [...C.KBO_TEAMS];
+        State.marketPassedMap = data.marketPassedMap || { foreign: {}, fa: {} };
+        State.marketTurnIdx = data.marketTurnIdx || { foreign: 0, fa: 0 };
+        State.standings = Array.isArray(data.standings) ? data.standings : [];
+        State.seasonHistory = Array.isArray(data.seasonHistory) ? data.seasonHistory : [];
+        if (Array.isArray(data.playersInRoom)) State.playersInRoom = data.playersInRoom;
+        State.psData = data.psData || createInitialPsData();
+
+        if (C.TEAM_MARKET_SIZES[State.myTeamName]) {
+            State.salaryCap = C.TEAM_MARKET_SIZES[State.myTeamName].baseCap;
+        } else {
+            State.salaryCap = Number(data.salaryCap) || 100;
+        }
+
+        // Normalize all players for v1 EXP & WAR precision fields
+        C.KBO_TEAMS.forEach(t => {
+            if (!Array.isArray(State.allTeamRosters[t])) State.allTeamRosters[t] = [];
+            State.allTeamRosters[t].forEach(p => ensurePlayerFields(p, t));
+            if (Array.isArray(State.postedPlayersMap[t])) {
+                State.postedPlayersMap[t].forEach(p => ensurePlayerFields(p, t));
+            }
+        });
+        State.marketPool.foreign.forEach(p => ensurePlayerFields(p));
+        State.marketPool.fa.forEach(p => ensurePlayerFields(p));
+        State.draftPool.forEach(p => ensurePlayerFields(p));
+
+        const me = State.playersInRoom.find(p => p.peerId === State.myPeerId);
+        if (me) State.mySeasonReady = !!me.isSeasonReady;
+    }
+
+    root.BGM.State = State;
+    root.BGM.U = {
+        createInitialPsData,
+        uid,
+        escHTML,
+        clamp,
+        round1,
+        round2,
+        randInt,
+        pickRandom,
+        getRandomKoreanName,
+        getRandomForeignName,
+        valToGrade,
+        gradeToVal,
+        safeWinRateNum,
+        formatWinRate,
+        getExpInfo,
+        getEffectiveRating,
+        ensurePlayerFields,
+        getFullGameStatePayload,
+        migrateAndApplyState
+    };
+})(window);
