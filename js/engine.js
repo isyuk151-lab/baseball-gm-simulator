@@ -462,7 +462,7 @@
     function generateInitialRoster(teamName) {
         const realData = root.BGM.REAL_KBO_ROSTERS && root.BGM.REAL_KBO_ROSTERS[teamName];
         if (Array.isArray(realData) && realData.length > 0) {
-            return realData.slice(0, 38).map(([name, pos, birthYear, curr, pot, isForeign, isLegend]) => {
+            return realData.slice(0, 35).map(([name, pos, birthYear, curr, pot, isForeign, isLegend]) => {
                 const age = Math.max(19, Math.min(44, S.currentYear - birthYear));
                 // Rebalance: foreign players cap around A- (11) good / A (12) max
                 let adjCurr = isForeign ? Math.min(12, Math.max(8, curr)) : Math.min(12, Math.max(2, curr - (curr >= 10 ? 1 : 0)));
@@ -619,7 +619,7 @@
     function startNewWorld(isSingle) {
         S.isSingleMode = !!isSingle;
         S.isHost = true;
-        S.currentYear = 2026;
+        S.currentYear = 2027;
         S.phase = 'Q1_READY';
         S.gmLevel = 1;
         S.gmExp = 0;

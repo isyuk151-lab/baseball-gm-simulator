@@ -25,7 +25,7 @@
         mySeasonReady: false,
 
         // Game Core
-        currentYear: 2026,
+        currentYear: 2027,
         phase: 'Q1_READY',
         salaryCap: 120,
         playoffCapBonus: 0,
