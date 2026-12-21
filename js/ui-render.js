@@ -1,4 +1,4 @@
-/* KBO GM Simulator v3.0 - UI Renderer */
+/* KBO GM Simulator v4.0 - UI Renderer */
 (function (root) {
     const C = root.BGM.C;
     const U = root.BGM.U;
@@ -432,7 +432,7 @@
 
     function renderSeasonControls() {
         const p = S.phase;
-        const setDisabled = (id, d) => { const el = $(id); if (el) el.disabled = !S.isHost || d; };
+        const setDisabled = (id, d) => { const el = $(id); if (el) el.disabled = !!d; };
         const pendingTrade = (S.tradeProposalsMap[S.myTeamName] || []).some(tr => tr.status === 'PENDING');
         setDisabled('sim-q1-btn', p !== 'Q1_READY');
         setDisabled('sim-q2-btn', p !== 'TRADE_1');

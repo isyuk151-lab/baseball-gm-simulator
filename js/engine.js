@@ -1,4 +1,4 @@
-/* KBO GM Simulator v3.0 - Core Simulation Engine */
+/* KBO GM Simulator v4.0 - Core Simulation Engine */
 (function (root) {
     const C = root.BGM.C;
     const U = root.BGM.U;
@@ -1159,7 +1159,7 @@
         ensureAIForeignSlots();
         resetStandings();
 
-        logMsg(`<b>[${S.currentYear}년 v3.0 개막]</b> 10개 구단 선수단, 경험치(EXP)·노련함 시스템 및 정밀 WAR 엔진이 초기화되었습니다.`);
+        logMsg(`<b>[${S.currentYear}년 v4.0 개막]</b> 10개 구단 선수단, 경험치(EXP)·노련함 시스템 및 정밀 WAR 엔진이 초기화되었습니다.`);
         alertPip(`${S.currentYear}년 시즌 개막 준비 완료`);
         if (root.BGM.Net) root.BGM.Net.broadcastGameState();
     }

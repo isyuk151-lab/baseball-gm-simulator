@@ -1,4 +1,4 @@
-/* KBO GM Simulator v3.0 - Centralized Economy & Salary Rules */
+/* KBO GM Simulator v4.0 - Centralized Economy & Salary Rules */
 (function (root) {
     /**
      * All salary & contract balance numbers live in this single file.

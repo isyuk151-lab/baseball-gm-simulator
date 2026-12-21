@@ -1,4 +1,4 @@
-﻿/* KBO GM Simulator v3.0 - KBO Rosters */
+/* KBO GM Simulator v4.0 - KBO Rosters */
 (function (root) {
     /**
      * Format per player: [name, pos, birthYear, current, potential, isForeign, isLegend]

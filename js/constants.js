@@ -1,4 +1,4 @@
-/* KBO GM Simulator v3.0 - Game Constants & Balance Tables */
+/* KBO GM Simulator v4.0 - Game Constants & Balance Tables */
 (function (root) {
     const SUB_GRADES = ['F', 'D-', 'D', 'D+', 'C-', 'C', 'C+', 'B-', 'B', 'B+', 'A-', 'A', 'A+', 'S', 'S+'];
     const POSITIONS = ['선발', '불펜', '포수', '내야수', '외야수'];
@@ -170,7 +170,7 @@
 
     root.BGM = root.BGM || {};
     root.BGM.C = {
-        VERSION: '3.0.0',
+        VERSION: '4.0.0',
         SUB_GRADES,
         POSITIONS,
         POS_WEIGHTS,

@@ -1,4 +1,4 @@
-/* KBO GM Simulator v3.0 - PeerJS Multiplayer Network Layer */
+/* KBO GM Simulator v4.0 - PeerJS Multiplayer Network Layer */
 (function (root) {
     const C = root.BGM.C;
     const U = root.BGM.U;
@@ -78,6 +78,10 @@
         resetAllReadies();
         broadcastGameState();
         return true;
+    }
+
+    function requestSeasonAdvance(expectedPhase) {
+        return sendToHost({ type: 'REQUEST_SEASON_ADVANCE', expectedPhase });
     }
 
     function resetAllReadies() {
@@ -238,6 +242,14 @@
                 broadcastGameState();
                 break;
             }
+            case 'REQUEST_SEASON_ADVANCE': {
+                if (data.expectedPhase !== S.phase) {
+                    sendSafe(conn, { type: 'SEASON_ADVANCE_REJECTED', message: '시즌 단계가 이미 바뀌었습니다. 화면을 확인해 주세요.' });
+                    break;
+                }
+                if (root.BGM.App && root.BGM.App.advanceFromBanner) root.BGM.App.advanceFromBanner();
+                break;
+            }
             case 'ACTION_ROSTER_UPDATE': {
                 if (data.teamName && Array.isArray(data.roster)) {
                     S.allTeamRosters[data.teamName] = data.roster.map(p => U.ensurePlayerFields(p, data.teamName));
@@ -326,6 +338,10 @@
                 UI.toast(data.message || '내 구단에 대한 요청만 처리할 수 있습니다.', 'error');
                 break;
             }
+            case 'SEASON_ADVANCE_REJECTED': {
+                UI.toast(data.message || '시즌 진행 요청을 처리하지 못했습니다.', 'warn');
+                break;
+            }
             case 'LOBBY_UPDATE': {
                 S.playersInRoom = data.players || [];
                 UI.renderLobbyList();
@@ -368,6 +384,7 @@
         broadcastLobbyState,
         sendToHost,
         requestTeamChange,
+        requestSeasonAdvance,
         resetAllReadies,
         initHost,
         initGuest

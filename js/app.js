@@ -1,4 +1,4 @@
-/* KBO GM Simulator v3.0 - App Controller & Boot */
+/* KBO GM Simulator v4.0 - App Controller & Boot */
 (function (root) {
     const C = root.BGM.C;
     const U = root.BGM.U;
@@ -360,7 +360,14 @@
 
     function advanceFromBanner() {
         if (!S.isHost) {
-            UI.toast('방장(Host)만 시즌을 진행할 수 있습니다.', 'warn');
+            const pending = (S.tradeProposalsMap[S.myTeamName] || []).some(trade => trade.status === 'PENDING');
+            if (pending && (S.phase === 'TRADE_1' || S.phase === 'TRADE_2')) {
+                switchTab('acquire');
+                switchAcqSubTab('aiTrade');
+                return;
+            }
+            if (Net.requestSeasonAdvance(S.phase)) UI.toast('방장에게 시즌 진행을 요청했습니다.', 'info');
+            else UI.toast('방장에게 진행 요청을 보내지 못했습니다.', 'error');
             return;
         }
         const p = S.phase;
@@ -404,7 +411,7 @@
         S.myPeerId = 'local';
         $('start-modal').style.display = 'none';
         E.startNewWorld(true);
-        UI.toast(`${S.myTeamName} 단장님, v3.0 시즌을 시작합니다!`, 'success');
+        UI.toast(`${S.myTeamName} 단장님, v4.0 시즌을 시작합니다!`, 'success');
     }
 
     function hostMultiGame() {

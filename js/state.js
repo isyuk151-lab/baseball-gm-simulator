@@ -1,4 +1,4 @@
-/* KBO GM Simulator v3.0 - Centralized State & Pure Helpers */
+/* KBO GM Simulator v4.0 - Centralized State & Pure Helpers */
 (function (root) {
     const C = root.BGM.C;
     const RULES = root.BGM.Rules;

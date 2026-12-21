@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>KBO 단장 시뮬레이터 v3.0</title>
+    <title>KBO 단장 시뮬레이터 v4.0</title>
     <link rel="stylesheet" href="styles.css" />
 </head>
 <body data-theme="light">
@@ -11,7 +11,7 @@
     <!-- 시작 로비 모달 -->
     <div id="start-modal" class="modal-overlay">
         <div class="modal-content">
-            <h2>⚾ KBO 단장 시뮬레이터 <span class="version-pill">v3.0</span></h2>
+            <h2>⚾ KBO 단장 시뮬레이터 <span class="version-pill">v4.0</span></h2>
             <p class="modal-subtitle">실제 KBO 로스터 · 경험치(노련함) · 시상식 · 스카우팅 리포트</p>
 
             <div id="lobby-setup-area">
@@ -80,7 +80,7 @@
         <div class="top-info-banner">
             <div class="banner-row">
                 <div class="banner-group">
-                    <span class="banner-brand">⚾ KBO 단장 시뮬레이터 v3.0</span>
+                    <span class="banner-brand">⚾ KBO 단장 시뮬레이터 v4.0</span>
                     <span id="header-room-badge" class="room-badge" style="display:none;"></span>
                     <span class="banner-stat"><b id="current-year">2027년</b></span>
                     <span class="banner-stat" id="my-team-badge">삼성 라이온즈</span>
@@ -327,12 +327,12 @@
             </div>
 
             <div class="season-actions">
-                <button id="sim-q1-btn" class="btn" onclick="BGM.Engine.simulateQuarter(1)">1. 1분기 (1~48G)</button>
+                <button id="sim-q1-btn" class="btn" onclick="BGM.App.advanceFromBanner()">1. 1분기 (1~48G)</button>
                 <button id="sim-q2-btn" class="btn" onclick="BGM.App.advanceFromBanner()" disabled>2. 2분기 (49~96G)</button>
                 <button id="sim-q3-btn" class="btn" onclick="BGM.App.advanceFromBanner()" disabled>3. 3분기 (97~144G)</button>
-                <button id="ps-btn" class="btn btn-purple" onclick="BGM.Engine.advancePostseason()" disabled>🏆 포스트시즌</button>
-                <button id="next-year-btn" class="btn btn-success" onclick="BGM.Engine.prepareOffseason()" disabled>오프시즌 진입</button>
-                <button id="start-new-season-btn" class="btn btn-info" onclick="BGM.Engine.startNextSeason()" disabled>다음 시즌 개막</button>
+                <button id="ps-btn" class="btn btn-purple" onclick="BGM.App.advanceFromBanner()" disabled>🏆 포스트시즌</button>
+                <button id="next-year-btn" class="btn btn-success" onclick="BGM.App.advanceFromBanner()" disabled>오프시즌 진입</button>
+                <button id="start-new-season-btn" class="btn btn-info" onclick="BGM.App.advanceFromBanner()" disabled>다음 시즌 개막</button>
             </div>
 
             <div class="section-block">

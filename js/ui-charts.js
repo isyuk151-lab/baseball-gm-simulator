@@ -1,4 +1,4 @@
-/* KBO GM Simulator v3.0 - Badges, Bars & SVG Charts */
+/* KBO GM Simulator v4.0 - Badges, Bars & SVG Charts */
 (function (root) {
     const C = root.BGM.C;
     const U = root.BGM.U;
