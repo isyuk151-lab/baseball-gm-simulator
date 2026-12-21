@@ -457,6 +457,15 @@
             </div>
 
             <div class="card-grid">
+                <div class="trade-card" id="settings-team-change-card" style="display:none;">
+                    <b>🏟️ 멀티 구단 변경</b>
+                    <small id="settings-team-change-status" style="display:block;color:var(--text-muted);margin:6px 0 10px;"></small>
+                    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                        <select id="settings-team-select" class="modal-input" style="flex:1;min-width:150px;"></select>
+                        <button class="btn btn-info" onclick="BGM.App.changeManagedTeam()">구단 변경</button>
+                    </div>
+                    <small style="display:block;color:var(--text-muted);margin-top:8px;">다른 단장이 맡은 구단은 선택할 수 없습니다. 구단 변경은 선수단 이동 없이 담당 팀만 바꿉니다.</small>
+                </div>
                 <div class="trade-card">
                     <b>🏆 시즌 결산 연출</b>
                     <label class="setting-toggle-row">
