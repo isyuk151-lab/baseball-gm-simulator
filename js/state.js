@@ -419,7 +419,10 @@
         });
         State.marketPool.foreign.forEach(p => ensurePlayerFields(p));
         State.marketPool.fa.forEach(p => ensurePlayerFields(p));
-        State.marketPool.fa = State.marketPool.fa.filter(p => (Number(p.current) || 0) >= (State.currentYear <= 2029 ? 5 : 6) || getExpInfo(p.exp).level >= 5);
+        State.marketPool.fa = State.marketPool.fa.filter(p => {
+            const current = Number(p.current) || 0;
+            return current >= 5 && (current >= (State.currentYear <= 2029 ? 5 : 6) || getExpInfo(p.exp).level >= 5);
+        });
         State.marketPool.fa.forEach(p => {
             if (p.faDemandAdjusted) return;
             if (p.isReleased) { p.faDemandAdjusted = true; return; }

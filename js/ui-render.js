@@ -81,7 +81,18 @@
             const label = team || (slot === 0 ? '대기' : '미정');
             return `<div class="bracket-team ${round.winner === team ? 'winner' : ''} ${round.loser === team ? 'loser' : ''} ${active ? 'active' : ''}"><span>${U.escHTML(label)}${round.winner === team ? ' ✓' : ''}</span>${active ? `<b>${wins}승</b>` : ''}</div>`;
         };
-        return `<div class="postseason-bracket" role="group" aria-label="와일드카드부터 한국시리즈까지 포스트시즌 대진 트리">${rounds.map(round => `<section class="bracket-round ${ps.currentRound === round.key ? 'current' : ''}"><h4>${round.title}</h4><div class="bracket-match">${teamNode(round.a, round, 0)}${teamNode(round.b, round, 1)}</div>${round.winner ? `<div class="bracket-result"><small>승자</small><b>${U.escHTML(round.winner)}</b></div>` : `<div class="bracket-result pending"><small>진출팀</small><b>미정</b></div>`}</section>`).join('')}</div>`;
+        return `<div class="postseason-bracket" role="group" aria-label="와일드카드부터 한국시리즈까지 포스트시즌 대진 트리">${rounds.map(round => `<section class="bracket-round ${ps.currentRound === round.key ? 'current' : ''}"><h4>${round.title}</h4><div class="bracket-match">${teamNode(round.a, round, 0)}${teamNode(round.b, round, 1)}<i class="bracket-junction" aria-hidden="true"></i></div>${round.winner ? `<div class="bracket-result"><small>승자</small><b>${U.escHTML(round.winner)}</b></div>` : `<div class="bracket-result pending"><small>진출팀</small><b>미정</b></div>`}</section>`).join('')}</div>`;
+    }
+
+    function buildPlayoffPlacementsHTML(ps = {}) {
+        const placements = [
+            ['우승', ps.ksWinner],
+            ['준우승', ps.ksRunnerUp],
+            ['플레이오프 탈락', ps.poLoser],
+            ['준플레이오프 탈락', ps.semiPoLoser],
+            ['와일드카드 탈락', ps.wcLoser]
+        ].filter(([, team]) => team);
+        return `<div class="finale-placement-list">${placements.map(([label, team], index) => `<div class="finale-placement"><b>${index + 1}</b><span>${label}</span><strong>${U.escHTML(team)}</strong></div>`).join('')}</div>`;
     }
 
     function showSeasonSummary(data) {
@@ -477,7 +488,10 @@
         const playoff = $('season-playoff-result');
         if (playoff) {
             const seeds = ps.top5 || (S.phase === 'PS_READY' ? S.standings.slice(0, 5) : []);
-            playoff.innerHTML = `<div class="finale-champion"><span>${S.currentYear} KBO 포스트시즌</span><strong>${ps.ksWinner ? `🏆 ${U.escHTML(ps.ksWinner)}` : '진행 중'}</strong><small>${ps.ksRunnerUp ? `한국시리즈 준우승 · ${U.escHTML(ps.ksRunnerUp)}` : '정규시즌 상위 5개 팀 대진'}</small></div>${buildPostseasonBracketHTML({ ...ps, top5: seeds }, S.standings)}`;
+            const postseasonContent = postseasonActive
+                ? buildPostseasonBracketHTML({ ...ps, top5: seeds }, S.standings)
+                : buildPlayoffPlacementsHTML(ps);
+            playoff.innerHTML = `<div class="finale-champion"><span>${S.currentYear} KBO 포스트시즌</span><strong>${ps.ksWinner ? `🏆 ${U.escHTML(ps.ksWinner)}` : '진행 중'}</strong><small>${ps.ksRunnerUp ? `한국시리즈 준우승 · ${U.escHTML(ps.ksRunnerUp)}` : '정규시즌 상위 5개 팀 대진'}</small></div>${postseasonContent}`;
         }
         const a = (S.awardsHistory || []).find(item => item.year === S.currentYear) || {};
         const presentationEnabled = S.seasonPresentationEnabled !== false;

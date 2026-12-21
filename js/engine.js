@@ -278,7 +278,9 @@
     }
 
     function isFAEligible(player, year = S.currentYear) {
-        const currentEligible = (Number(player?.current) || 0) >= (Number(year) <= 2029 ? 5 : 6);
+        const current = Number(player?.current) || 0;
+        if (current < 5) return false; // C- 미만은 FA 시장 진입 불가
+        const currentEligible = current >= (Number(year) <= 2029 ? 5 : 6);
         const veteranEligible = U.getExpInfo(player?.exp).level >= 5; // 주전급 노련함 이상은 C-도 시장 진입 가능
         return currentEligible || veteranEligible;
     }
@@ -2298,6 +2300,11 @@
                 p.contractYears = 0; p.marketEnteredYear = S.currentYear + 1; p.faMarketYears = 1;
                 closeOverseasStint(p, S.currentYear);
                 p.mlbClub = '';
+                if (!isFAEligible(p, S.currentYear + 1)) {
+                    p.isFA = false;
+                    logMsg(`📝 <b>[MLB 복귀]</b> ${p.name}은 FA 최저 기준(C-) 미달로 시장에 등록되지 않았습니다.`);
+                    return;
+                }
                 const pool = S.marketPool.fa || (S.marketPool.fa = []);
                 if (!pool.some(player => player.id === p.id)) pool.push(p);
                 recordPlayerMovement('MLB', 'FA 시장', [p], []);
