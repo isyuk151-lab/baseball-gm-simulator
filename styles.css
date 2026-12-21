@@ -1453,3 +1453,47 @@ tr:last-child td { border-bottom: none; }
     nav.main-nav { grid-template-columns: repeat(3, 1fr); }
     header h1 { font-size: 1.22rem; }
 }
+
+/* Tablet layout: let the document grow vertically so touch scrolling works reliably. */
+@media (min-width: 769px) and (max-width: 1366px) and (pointer: coarse) {
+    html,
+    body {
+        height: auto;
+        min-height: 100%;
+        overflow-x: hidden;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    body {
+        display: block;
+        padding: 10px;
+    }
+
+    .container {
+        height: auto;
+        min-height: calc(100vh - 20px);
+        min-height: calc(100dvh - 20px);
+        overflow: visible;
+        padding: 12px;
+    }
+
+    .tab-content,
+    .tab-content.active {
+        height: auto;
+        min-height: 0;
+        overflow: visible;
+        padding-right: 0;
+    }
+
+    nav.main-nav {
+        grid-template-columns: repeat(5, minmax(90px, 1fr));
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .table-responsive {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+}

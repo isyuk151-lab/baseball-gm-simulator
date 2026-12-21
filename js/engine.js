@@ -1543,16 +1543,20 @@
             t.avgExpLv = pw.avgExpLevel;
         });
 
-        // Round-robin 4 games per pair (9 * 4 = 36 games per team per quarter)
+        // Each quarter has 48 games per team: five games against every club,
+        // plus one extra against three opponents in a balanced 3-regular schedule.
         for (let i = 0; i < S.standings.length; i++) {
             for (let j = i + 1; j < S.standings.length; j++) {
+                const teamCount = S.standings.length;
+                const gap = j - i;
+                const games = 5 + (gap === 1 || gap === teamCount - 1 || gap === teamCount / 2 ? 1 : 0);
                 const pA = Math.max(1, S.standings[i].gamePowerNum ?? S.standings[i].powerNum);
                 const pB = Math.max(1, S.standings[j].gamePowerNum ?? S.standings[j].powerNum);
                 const a3 = Math.pow(pA, 3);
                 const b3 = Math.pow(pB, 3);
                 const probA = U.clamp(a3 / (a3 + b3), 0.05, 0.95);
 
-                for (let g = 0; g < 4; g++) {
+                for (let g = 0; g < games; g++) {
                     const r = Math.random();
                     if (r < probA - 0.02) { S.standings[i].wins++; S.standings[j].losses++; }
                     else if (r > probA + 0.02) { S.standings[j].wins++; S.standings[i].losses++; }
@@ -1573,11 +1577,12 @@
             S.phase = `TRADE_${qNum}`;
             generateCPUTradeProposals(qNum);
             runAIToAITrades(qNum);
-            logMsg(`<b>[${qNum}분기 (${qNum * 36}G) 완료]</b> 기량·경험치(노련함)·WAR 및 팀 전력 갱신 완료!`);
-            alertPip(`${qNum}분기 (${qNum * 36}G) 완료! 트레이드 검토 가능`);
+            const gameEnd = qNum * 48;
+            logMsg(`<b>[${qNum}분기 (${gameEnd}G) 완료]</b> 기량·경험치(노련함)·WAR 및 팀 전력 갱신 완료!`);
+            alertPip(`${qNum}분기 (${gameEnd}G) 완료! 트레이드 검토 가능`);
         } else {
             S.phase = 'PS_READY';
-            logMsg(`<b>[3분기 (108G 정규시즌) 완료]</b> 1위: <b>${S.standings[0].name}</b> (${S.standings[0].wins}승 ${S.standings[0].losses}패)! 포스트시즌을 개막하세요.`);
+            logMsg(`<b>[3분기 (144G 정규시즌) 완료]</b> 1위: <b>${S.standings[0].name}</b> (${S.standings[0].wins}승 ${S.standings[0].losses}패)! 포스트시즌을 개막하세요.`);
             alertPip(`정규시즌 종료! 포스트시즌 개막`);
         }
 
@@ -1614,12 +1619,13 @@
             .sort(byWar);
         const royItem = rookies[0] || null;
 
-        // Golden Gloves by position (including pitcher split: 선발/불펜)
-        const ggSlots = [['선발', 1], ['불펜', 1], ['포수', 1], ['내야수', 4], ['외야수', 3]];
+        // Golden Gloves: one each for starting pitchers/catchers, several for
+        // infielders/outfielders, and none for relievers.
+        const ggSlots = [['선발', 1], ['포수', 1], ['내야수', 4], ['외야수', 3]];
         const goldenGloves = ggSlots.flatMap(([pos, count]) => allTier1.filter(({ p }) => p.position === pos)
-            .sort(byWar).slice(0, count).map(({ p, team }, index) => {
+            .sort(byWar).slice(0, count).map(({ p, team }) => {
                 p.ggWins = (p.ggWins || 0) + 1;
-                return { position: count > 1 ? `${pos} ${index + 1}` : pos, name: p.name, team, war: U.round1(p.warSeasonRaw || 0), expLevel: p.expLevel || 1 };
+                return { position: pos, name: p.name, team, war: U.round1(p.warSeasonRaw || 0), expLevel: p.expLevel || 1 };
             }));
         const alreadyAwarded = new Set(goldenGloves.map(item => `${item.team}:${item.name}`));
         const dhCandidate = allTier1.filter(({ p, team }) => !['선발', '불펜'].includes(p.position) && !alreadyAwarded.has(`${team}:${p.name}`)).sort(byWar)[0];

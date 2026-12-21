@@ -437,17 +437,17 @@
         setDisabled('sim-q1-btn', p !== 'Q1_READY');
         setDisabled('sim-q2-btn', p !== 'TRADE_1');
         setDisabled('sim-q3-btn', p !== 'TRADE_2');
-        if ($('sim-q2-btn')) $('sim-q2-btn').textContent = pendingTrade && p === 'TRADE_1' ? '🤝 트레이드 확인' : '2. 2분기 (37~72G)';
-        if ($('sim-q3-btn')) $('sim-q3-btn').textContent = pendingTrade && p === 'TRADE_2' ? '🤝 트레이드 확인' : '3. 3분기 (73~108G)';
+        if ($('sim-q2-btn')) $('sim-q2-btn').textContent = pendingTrade && p === 'TRADE_1' ? '🤝 트레이드 확인' : '2. 2분기 (49~96G)';
+        if ($('sim-q3-btn')) $('sim-q3-btn').textContent = pendingTrade && p === 'TRADE_2' ? '🤝 트레이드 확인' : '3. 3분기 (97~144G)';
         setDisabled('ps-btn', !(p === 'PS_READY' || p === 'PS_IN_PROGRESS'));
         setDisabled('next-year-btn', p !== 'OFFSEASON_READY');
         setDisabled('start-new-season-btn', p !== 'FA_MARKET');
 
         const descMap = {
-            Q1_READY: ['1분기 준비 중 (1~36G)', '1분기 진행 버튼을 눌러 시즌을 개막하세요.'],
+            Q1_READY: ['1분기 준비 중 (1~48G)', '1분기 진행 버튼을 눌러 시즌을 개막하세요.'],
             TRADE_1: ['1분기 완료', pendingTrade ? '트레이드 확인을 누르세요. 전부 처리하면 시즌 진행으로 돌아옵니다.' : '트레이드가 끝났습니다. 2분기를 진행하세요.'],
             TRADE_2: ['2분기 완료', pendingTrade ? '트레이드 확인을 누르세요. 전부 처리하면 시즌 진행으로 돌아옵니다.' : '트레이드가 끝났습니다. 3분기를 진행하세요.'],
-            TRADE_3: ['3분기 완료', '마지막 트레이드 점검 후 4분기를 진행하세요.'],
+            TRADE_3: ['3분기 완료', '정규시즌 144경기가 끝났습니다. 포스트시즌을 진행하세요.'],
             PS_READY: ['정규시즌(144G) 종료', '포스트시즌 개막 버튼을 눌러 가을야구를 시작하세요.'],
             PS_IN_PROGRESS: [`${C.ROUND_NAMES[S.psData.currentRound] || '포스트시즌'} 진행 중`, `${S.psData.teamA?.name || ''} ${S.psData.winsA}승 vs ${S.psData.teamB?.name || ''} ${S.psData.winsB}승`],
             OFFSEASON_READY: ['한국시리즈 & 시상식 종료', '오프시즌 진입 버튼을 눌러 재계약과 드래프트를 진행하세요.'],
@@ -1279,14 +1279,16 @@
         const teamSelect = $('settings-team-select');
         const teamStatus = $('settings-team-change-status');
         const roomPlayers = S.playersInRoom || [];
-        const inMultiplayer = !S.isSingleMode && roomPlayers.length > 0;
-        if (teamCard) teamCard.style.display = inMultiplayer ? '' : 'none';
-        if (inMultiplayer && teamSelect) {
+        const inMultiplayerRoom = !S.isSingleMode && roomPlayers.length > 0;
+        if (teamCard) teamCard.style.display = '';
+        if (teamSelect) {
             const occupied = new Set(roomPlayers.filter(player => player.teamName !== S.myTeamName).map(player => player.teamName));
-            const options = C.KBO_TEAMS.filter(team => !occupied.has(team));
+            const options = inMultiplayerRoom ? C.KBO_TEAMS.filter(team => !occupied.has(team)) : C.KBO_TEAMS;
             teamSelect.innerHTML = options.map(team => `<option value="${U.escHTML(team)}">${U.escHTML(team)}${team === S.myTeamName ? ' · 현재' : ''}</option>`).join('');
             teamSelect.value = options.includes(S.myTeamName) ? S.myTeamName : (options[0] || '');
-            if (teamStatus) teamStatus.textContent = `현재 담당 구단: ${S.myTeamName} · 다른 단장이 맡은 구단은 목록에서 제외됩니다.`;
+            if (teamStatus) teamStatus.textContent = inMultiplayerRoom
+                ? `현재 담당 구단: ${S.myTeamName} · 다른 단장이 맡은 구단은 목록에서 제외됩니다.`
+                : `현재 담당 구단: ${S.myTeamName}`;
         }
     }
 
