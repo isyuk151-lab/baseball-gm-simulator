@@ -26,7 +26,7 @@
         mySeasonReady: false,
 
         // Game Core
-        currentYear: 2027,
+        currentYear: 2026,
         phase: 'Q1_READY',
         salaryCap: 120,
         playoffCapBonus: 0,
@@ -224,6 +224,11 @@
             ? (salary <= 0 ? 0 : Math.max(0.5, Math.round(salary * 2) / 2))
             : 1;
         p.contractYears = Number.isFinite(Number(p.contractYears)) ? Number(p.contractYears) : 1;
+        if (!p.faType) {
+            const initialContract = root.BGM.INITIAL_CONTRACTS_2026?.[defaultTeam]?.[p.name];
+            p.faType = initialContract?.type || (p.isFA ? 'externalFA' : 'annual');
+        }
+        p.isInternalFA = p.isInternalFA === true || p.faType === 'internalFA';
         p.tier = p.tier === 1 ? 1 : (p.tier === 0 ? 0 : 2);
         p.teamTenure = Number(p.teamTenure) || 1;
 

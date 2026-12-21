@@ -68,20 +68,6 @@
             YEAR3_RETIRE_PROB: 0.5
         },
 
-        // Real 2026-2027 FA contracts (game-balanced)
-        REAL_FA_OVERRIDES: {
-            '구자욱': { years: 4, salary: 14 },
-            '원태인': { years: 3, salary: 13 },
-            '홍창기': { years: 3, salary: 10 },
-            '양의지': { years: 2, salary: 10 },
-            '최지훈': { years: 3, salary: 8 },
-            '정수빈': { years: 3, salary: 6 },
-            '김태군': { years: 2, salary: 4 },
-            '문승원': { years: 2, salary: 4 },
-            '김상수': { years: 2, salary: 4 },
-            '전병우': { years: 2, salary: 2 },
-            '오태곤': { years: 2, salary: 2 }
-        }
     };
 
     function estimateSalary(curr, isForeign, isInitialOrMarket = false) {
@@ -104,7 +90,7 @@
         return lowSalary + (highSalary - lowSalary) * (value - lowGrade);
     }
 
-    function getInitialContract(name, age, curr, isForeign) {
+    function getInitialContract(name, age, curr, isForeign, teamName = '') {
         if (isForeign) {
             return {
                 years: ECONOMY.FOREIGN.DEFAULT_YEARS,
@@ -112,33 +98,16 @@
                 isFA: false
             };
         }
-        const override = ECONOMY.REAL_FA_OVERRIDES[name];
+        const override = root.BGM.INITIAL_CONTRACTS_2026?.[teamName]?.[name];
         if (override) {
-            return { years: override.years, salary: override.salary, isFA: true };
-        }
-        const rules = ECONOMY.CONTRACT_BY_AGE;
-        if (age <= rules.ROOKIE_7_MAX_AGE) {
-            const rookieRate = ECONOMY.ROOKIE_SALARY.SEVEN_YEAR_START_RATE;
             return {
-                years: 7,
-                salary: Math.max(1, Math.round(estimateSalary(curr, false) * rookieRate * 2) / 2),
-                isFA: false,
-                isRookie: true
+                years: Number(override.years) || 1,
+                salary: estimateSalary(curr, false),
+                isFA: override.type === 'internalFA' || override.type === 'externalFA',
+                faType: override.type || 'annual'
             };
         }
-        if (age <= rules.ROOKIE_6_MAX_AGE) {
-            return { years: 6, salary: curr <= rules.ROOKIE_CHEAP_MAX_GRADE ? 1 : estimateSalary(curr, false), isFA: false, isRookie: true };
-        }
-        if (age <= rules.ROOKIE_4_MAX_AGE) {
-            return { years: 4, salary: estimateSalary(curr, false), isFA: false, isRookie: true };
-        }
-        if (age <= rules.ROOKIE_3_MAX_AGE) {
-            return { years: 3, salary: estimateSalary(curr, false), isFA: false, isRookie: true };
-        }
-        if (age <= rules.PRIME_MAX_AGE) {
-            return { years: rules.PRIME_YEARS, salary: estimateSalary(curr, false), isFA: false };
-        }
-        return { years: rules.VET_YEARS, salary: estimateSalary(curr, false), isFA: false };
+        return { years: 1, salary: estimateSalary(curr, false), isFA: false, faType: 'annual' };
     }
 
     function getMultiYearExtensionOffer(currentSalary, curr) {

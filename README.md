@@ -79,6 +79,7 @@ baseball-gm-simulator/
     ├── game-rules.js# 성장·WAR 등 게임 규칙 수치
     ├── economy.js   # 연봉·계약·샐러리캡 계산
     ├── rosters.js   # 초기 선수단 데이터
+    ├── contracts-2026.js # 2026 개막 계약기간·FA 구분 데이터
     ├── state.js     # 게임 상태와 세이브 데이터
     ├── engine.js    # 시즌·선수·영입 시뮬레이션
     ├── network.js   # 멀티플레이 연결

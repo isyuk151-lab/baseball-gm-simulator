@@ -25,7 +25,7 @@
             : !!badgeTeam && (Number(p.teamTenure) || 1) >= RULES.HOMEGROWN.minimumTeamTenure;
         if (isHomegrown) tags.push(`<span class="tag-badge tag-legend" title="성골을 획득한 구단 소속">성골</span>`);
         if (p.isForeign) tags.push(`<span class="tag-badge tag-foreign">용병</span>`);
-        if (p.isFA) tags.push(`<span class="tag-badge tag-fa">FA</span>`);
+        if (p.isFA && !p.isInternalFA) tags.push(`<span class="tag-badge tag-fa">FA</span>`);
         if (p.isIndy) tags.push(`<span class="tag-badge tag-indy">🌿독립</span>`);
         if (p.hasMLBBadge) tags.push(`<span class="tag-badge tag-mlb">✈️MLB</span>`);
         if (p.isToxic) tags.push(`<span class="tag-badge tag-toxic">먹튀</span>`);

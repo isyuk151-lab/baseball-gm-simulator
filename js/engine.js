@@ -375,6 +375,8 @@
             isLegend: !!isLegend,
             isForeign: !!isForeign,
             isFA: !!isFA,
+            faType: isFA ? 'externalFA' : 'annual',
+            isInternalFA: false,
             isToxic: false,
             lockState: 0,
             isLockedToTier2: false,
@@ -708,13 +710,15 @@
         const realData = root.BGM.REAL_KBO_ROSTERS && root.BGM.REAL_KBO_ROSTERS[teamName];
         if (Array.isArray(realData) && realData.length > 0) {
             // Calibrate initial ratings to the 2026 regular-season finish.
-            // Lower-ranked clubs receive a larger reduction to separate team strength.
+            // Apply a gradual team adjustment so the initial power table has a modest spread.
             const seasonRatingOffset = {
-                'kt 위즈': 0, '삼성 라이온즈': 0, 'KIA 타이거즈': -1, 'LG 트윈스': -1,
-                '두산 베어스': -1, 'SSG 랜더스': -2, '롯데 자이언츠': -2,
-                'NC 다이노스': -2, '한화 이글스': -2, '키움 히어로즈': -3
+                'kt 위즈': 0, '삼성 라이온즈': 0,
+                'KIA 타이거즈': -0.5, 'LG 트윈스': -0.75,
+                '두산 베어스': -1, 'SSG 랜더스': -1.5,
+                '롯데 자이언츠': -1.75, 'NC 다이노스': -2,
+                '한화 이글스': -2.25, '키움 히어로즈': -3.5
             }[teamName] ?? -1;
-            const initialPlayers = realData.slice(0, 35).map(([name, pos, birthYear, curr, pot, isForeign, isLegend]) => {
+            const initialPlayers = realData.slice(0, 38).map(([name, pos, birthYear, curr, pot, isForeign, isLegend]) => {
                 const age = Math.max(19, Math.min(44, S.currentYear - birthYear));
                 // Anti-inflation scaling: 김도영 is fixed at A+/S (13/14); others scaled down slightly
                 let adjCurr = curr;
@@ -737,7 +741,8 @@
                 const featuredStars = {
                     '전민재': [1, 1], '곽빈': [1, 1], '최민석': [1, 1], '구자욱': [1, 1],
                     '김도영': [1, 1], '황성빈': [1, 1], '최원준': [1, 1], '강백호': [1, 1],
-                    '원태인': [1, 1], '노시환': [1, 1], '박영현': [1, 1], '양현종': [1, 1], '최정': [1, 1]
+                    '원태인': [1, 1], '노시환': [1, 1], '박영현': [1, 1], '양현종': [1, 1], '최정': [1, 1],
+                    '레이예스': [1, 1], '페라자': [1, 1], '데이비슨': [1, 1]
                 }[name];
                 if (featuredStars) {
                     adjCurr = Math.min(15, adjCurr + featuredStars[0]);
@@ -745,7 +750,7 @@
                 }
                 const p = createPlayer(pos, age, adjCurr, adjPot, !!isForeign, false, !!isLegend, name, teamName);
                 const contract = root.BGM.Economy
-                    ? root.BGM.Economy.getInitialContract(name, age, adjCurr, !!isForeign)
+                    ? root.BGM.Economy.getInitialContract(name, age, adjCurr, !!isForeign, teamName)
                     : { years: isForeign ? 1 : 2, salary: estimateSalary(adjCurr, !!isForeign, true), isFA: false };
                 p.salary = contract.salary;
                 if (featuredStars) p.salary = Math.max(1, Math.round((p.salary * 1.15) / 0.5) * 0.5);
@@ -753,7 +758,9 @@
                 p.isRookieContract = !!contract.isRookie;
                 p.rookieContractLength = contract.isRookie ? Number(contract.years) || 0 : 0;
                 p.rookieSeasonsCompleted = 0;
-                if (contract.isFA) p.isFA = true;
+                p.isFA = !!contract.isFA;
+                p.faType = contract.faType || 'annual';
+                p.isInternalFA = p.faType === 'internalFA';
                 if (isForeign) p.retentionTeam = teamName;
                 return p;
             });
@@ -1098,7 +1105,7 @@
     function startNewWorld(isSingle) {
         S.isSingleMode = !!isSingle;
         S.isHost = true;
-        S.currentYear = 2027;
+        S.currentYear = 2026;
         S.phase = 'Q1_READY';
         S.offseasonStage = 'DRAFT';
         S.seasonRevealStage = 0;
@@ -1781,7 +1788,7 @@
                         const rating = Number(p.current) || 0;
                         const postingChance = Math.min(RULES.POSTING.maxChance,
                             RULES.POSTING.baseChance + Math.max(0, rating - RULES.POSTING.minimumRating) * RULES.POSTING.chancePerRatingAboveMinimum);
-                        return !p.isForeign && !p.hasMLBBadge && rating >= RULES.POSTING.minimumRating &&
+            return !p.isForeign && !p.isInternalFA && !p.hasMLBBadge && rating >= RULES.POSTING.minimumRating &&
                             remainingAfterOffseason <= RULES.POSTING.maxRemainingContractYears && Math.random() < postingChance;
                     });
                     S.postingCandidatesMap[team] = candidates.map(p => ({ ...p }));
@@ -2102,6 +2109,9 @@
                     const pool = S.marketPool.fa;
                     S.marketPool.fa = pool.filter(p => p.id !== player.id);
                     player.isFA = true;
+                    const previousTeam = player.currentTeam || player.teamHistory?.[player.teamHistory.length - 1]?.team || player.originTeam;
+                    player.faType = previousTeam === team ? 'internalFA' : 'externalFA';
+                    player.isInternalFA = player.faType === 'internalFA';
                     player.contractYears = player.age >= 33 ? 2 : U.randInt(2, 4);
                     player.isRookieContract = false;
                     player.rookieContractLength = 0;
@@ -2162,6 +2172,9 @@
             }
             if (!freeHumanFaWindow) S.faSignedCountMap[teamName] = (S.faSignedCountMap[teamName] || 0) + 1;
             p.isFA = true;
+            const previousTeam = p.currentTeam || p.teamHistory?.[p.teamHistory.length - 1]?.team || p.originTeam;
+            p.faType = previousTeam === teamName ? 'internalFA' : 'externalFA';
+            p.isInternalFA = p.faType === 'internalFA';
             p.salary = selected.salary;
             if (!p.isReleased || (Number(p.contractYears) || 0) <= 0) p.contractYears = selected.years;
             p.isRookieContract = false;
@@ -2242,6 +2255,7 @@
         p.isReleased = true;
         p.faDemandAdjusted = true;
         p.isFA = isFAEligible(p);
+        if (p.isFA) { p.faType = 'externalFA'; p.isInternalFA = false; }
         p.faMarketYears = 1;
         p.marketEnteredYear = S.phase === 'OFFSEASON' ? S.currentYear + 1 : S.currentYear;
         p.salary = Math.max(1, Math.round((Number(p.salary) || 1) * 0.8 * 2) / 2);
@@ -2339,11 +2353,13 @@
             }
             returningFaPlayers.forEach(p => {
                 p.isMLBReturn = true; p.isFA = true; p.hasMLBBadge = false; p.postedMLBYears = 0;
+                p.faType = 'externalFA'; p.isInternalFA = false;
                 p.contractYears = 0; p.marketEnteredYear = S.currentYear + 1; p.faMarketYears = 1;
                 closeOverseasStint(p, S.currentYear);
                 p.mlbClub = '';
                 if (!isFAEligible(p, S.currentYear + 1)) {
                     p.isFA = false;
+                    p.faType = 'annual'; p.isInternalFA = false;
                     logMsg(`📝 <b>[MLB 복귀]</b> ${p.name}은 FA 최저 기준(C-) 미달로 시장에 등록되지 않았습니다.`);
                     return;
                 }
@@ -2481,6 +2497,7 @@
                     if (p && (p.current >= 6 || U.getEffectiveRating(p) >= 7.5) && aiOption) {
                         p.salary = aiOption.salary;
                         p.contractYears = aiOption.years;
+                        if (p.isFA) { p.faType = 'internalFA'; p.isInternalFA = true; }
                         p.isRookieContract = false;
                         p.rookieContractLength = 0;
                         p.rookieSeasonsCompleted = 0;
@@ -2491,6 +2508,7 @@
                         const rosterIndex = roster.findIndex(player => player.id === p.id);
                         if (rosterIndex >= 0) roster.splice(rosterIndex, 1);
                         p.isFA = isFAEligible(p);
+                        if (p.isFA) { p.faType = 'externalFA'; p.isInternalFA = false; }
                         p.faMarketYears = 1;
                         p.marketEnteredYear = S.currentYear + 1;
                         p.isReleased = true;
@@ -2580,6 +2598,11 @@
         const roster = S.allTeamRosters[teamName] || [];
         const pIdx = roster.findIndex(x => x.id === playerId);
         if (pIdx === -1) return;
+        if (roster[pIdx].isInternalFA) {
+            maybeStartOffseasonFaMarket();
+            if (root.BGM.Net) root.BGM.Net.broadcastGameState();
+            return;
+        }
 
         if (accept) {
             const [p] = roster.splice(pIdx, 1);
@@ -2608,6 +2631,7 @@
 
     function maybePostFaPlayerToMlb(teamName, player) {
         const current = Number(player.current) || 0;
+        if (player.isInternalFA) return false;
         if (current < 13) return false;
         const chance = Math.min(0.60, 0.15 + (current - 13) * 0.12);
         if (Math.random() >= chance) return false;
@@ -2647,6 +2671,7 @@
             }
             p.salary = opt.salary;
             p.contractYears = opt.years;
+            if (p.isFA) { p.faType = 'internalFA'; p.isInternalFA = true; }
             p.isRookieContract = false;
             p.rookieContractLength = 0;
             p.rookieSeasonsCompleted = 0;
@@ -2668,6 +2693,7 @@
                 const rosterIndex = roster.findIndex(x => x.id === p.id);
                 if (rosterIndex >= 0) roster.splice(rosterIndex, 1);
                 p.isFA = true;
+                p.faType = 'externalFA'; p.isInternalFA = false;
                 p.isReleased = true;
                 p.faMarketYears = 1;
                 p.marketEnteredYear = S.currentYear + 1;
