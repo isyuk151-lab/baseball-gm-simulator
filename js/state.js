@@ -419,9 +419,17 @@
         });
         State.marketPool.foreign.forEach(p => ensurePlayerFields(p));
         State.marketPool.fa.forEach(p => ensurePlayerFields(p));
+        const unavailableFaIds = new Set([
+            ...C.KBO_TEAMS.flatMap(team => State.allTeamRosters[team] || []),
+            ...Object.values(State.postedPlayersMap || {}).flat()
+        ].map(p => p.id));
+        const seenFaIds = new Set();
         State.marketPool.fa = State.marketPool.fa.filter(p => {
             const current = Number(p.current) || 0;
-            return current >= 5 && (current >= (State.currentYear <= 2029 ? 5 : 6) || getExpInfo(p.exp).level >= 5);
+            const eligible = current >= 5 && (current >= (State.currentYear <= 2029 ? 5 : 6) || getExpInfo(p.exp).level >= 5);
+            if (!eligible || unavailableFaIds.has(p.id) || seenFaIds.has(p.id)) return false;
+            seenFaIds.add(p.id);
+            return true;
         });
         State.marketPool.fa.forEach(p => {
             if (p.faDemandAdjusted) return;

@@ -285,6 +285,29 @@
         return currentEligible || veteranEligible;
     }
 
+    function normalizeFAMarketPool() {
+        if (!S.marketPool || !Array.isArray(S.marketPool.fa)) return;
+        const unavailableIds = new Set([
+            ...C.KBO_TEAMS.flatMap(team => S.allTeamRosters[team] || []),
+            ...Object.values(S.postedPlayersMap || {}).flat()
+        ].map(player => player?.id).filter(Boolean));
+        const seenIds = new Set();
+        S.marketPool.fa = S.marketPool.fa.filter(player => {
+            if (!player?.id || unavailableIds.has(player.id) || seenIds.has(player.id) || !isFAEligible(player)) return false;
+            seenIds.add(player.id);
+            return true;
+        });
+    }
+
+    function addFAToMarket(player) {
+        if (!player || !isFAEligible(player)) return false;
+        if (!Array.isArray(S.marketPool.fa)) S.marketPool.fa = [];
+        normalizeFAMarketPool();
+        if (S.marketPool.fa.some(item => item.id === player.id)) return false;
+        S.marketPool.fa.push(player);
+        return true;
+    }
+
     function createPlayer(pos, age, currVal, potVal, isForeign = false, isFA = false, isLegend = false, legendName = '', initialTeam = '') {
         let curr = typeof currVal === 'number' ? currVal : U.gradeToVal(currVal || 'C');
         let pot = typeof potVal === 'number' ? potVal : U.gradeToVal(potVal || 'B');
@@ -803,6 +826,7 @@
     }
 
     function buildFaTurnQueue() {
+        normalizeFAMarketPool();
         S.faMarketRound = 1;
         S.faTurnQueue = buildBalancedFaTurnQueue(1);
         S.marketTurnIdx.fa = 0;
@@ -878,10 +902,14 @@
 
         // Keep real FAs from contract expirations; avoid generic filler FAs.
         const fa = [];
+        const existingIds = new Set();
         const existingFA = (S.marketPool && Array.isArray(S.marketPool.fa)) ? S.marketPool.fa : [];
         existingFA.forEach(p => {
             const player = U.ensurePlayerFields(p);
-            if (isFAEligible(player)) fa.push(player);
+            if (isFAEligible(player) && !existingIds.has(player.id)) {
+                existingIds.add(player.id);
+                fa.push(player);
+            }
         });
 
         // Very rare special origin spawns: 독립야구 출신 or 해외 리턴
@@ -917,6 +945,7 @@
             foreign: foreign.slice(0, 14),
             fa: fa.filter(p => isFAEligible(p))
         };
+        normalizeFAMarketPool();
         S.marketPool.fa.forEach(applyFADemandPremium);
         if ((Number(S.faMarketRound) || 0) <= 0) buildFaTurnQueue();
         buildForeignTurnQueue();
@@ -942,10 +971,7 @@
         player.marketEnteredYear = S.phase === 'OFFSEASON' ? S.currentYear + 1 : S.currentYear;
         player.isReleased = true;
         player.salary = Math.max(1, Math.round((Number(player.salary) || 1) * 0.8 * 2) / 2);
-        if (isFAEligible(player)) {
-            if (!Array.isArray(S.marketPool.fa)) S.marketPool.fa = [];
-            if (!S.marketPool.fa.some(p => p.id === player.id)) S.marketPool.fa.push(player);
-        }
+        addFAToMarket(player);
         return true;
     }
 
@@ -2058,6 +2084,7 @@
 
     function runAIFaMarketTurns() {
         if (!S.isHost || S._processingAiFaMarket) return;
+        normalizeFAMarketPool();
         S._processingAiFaMarket = true;
         try {
             let guard = 0;
@@ -2072,7 +2099,7 @@
                 const player = canSign ? candidates[0] : null;
                 if (player) {
                     const pool = S.marketPool.fa;
-                    pool.splice(pool.findIndex(p => p.id === player.id), 1);
+                    S.marketPool.fa = pool.filter(p => p.id !== player.id);
                     player.isFA = true;
                     player.contractYears = player.age >= 33 ? 2 : U.randInt(2, 4);
                     player.tier = 1;
@@ -2092,6 +2119,7 @@
 
     function processMarketSign(teamName, marketType, playerId, offeredYears, offeredSalary) {
         if (!S.isHost) return;
+        if (marketType === 'fa') normalizeFAMarketPool();
         const currentTurn = getMarketTurnTeam(marketType);
         // 마지막 라운드 완료 후 AI를 제외한 플레이어 구단은 남은 FA를 계속 영입할 수 있습니다.
         const freeHumanFaWindow = marketType === 'fa' && !isAIControlledTeam(teamName) &&
@@ -2132,10 +2160,11 @@
             if (!p.isReleased || (Number(p.contractYears) || 0) <= 0) p.contractYears = selected.years;
         }
 
-        pool.splice(idx, 1);
+        if (marketType === 'fa') S.marketPool.fa = pool.filter(player => player.id !== p.id);
+        else pool.splice(idx, 1);
         p.tier = 1;
         recordTeamChange(p, teamName, S.currentYear);
-        roster.push(p);
+        if (!roster.some(player => player.id === p.id)) roster.push(p);
         autoAssignFirstTierForTeam(teamName);
         recordPlayerMovement(marketType === 'fa' ? 'FA 시장' : '용병 시장', teamName, [], [p]);
         if (!freeHumanFaWindow) advanceMarketTurn(marketType);
@@ -2205,9 +2234,7 @@
         p.marketEnteredYear = S.phase === 'OFFSEASON' ? S.currentYear + 1 : S.currentYear;
         p.salary = Math.max(1, Math.round((Number(p.salary) || 1) * 0.8 * 2) / 2);
         if (p.isFA) {
-            if (!Array.isArray(S.marketPool.fa)) S.marketPool.fa = [];
-            if (!S.marketPool.fa.some(x => x.id === p.id)) S.marketPool.fa.push(p);
-            maybePostFaPlayerToMlb(teamName, p);
+            if (addFAToMarket(p)) maybePostFaPlayerToMlb(teamName, p);
         }
         recordPlayerMovement(teamName, 'FA 시장', [p], []);
         logMsg(`👋 <b>[선수 방출]</b> ${teamName} ${p.name} → FA 시장 (${p.salary}억 요구)`);
@@ -2305,8 +2332,7 @@
                     logMsg(`📝 <b>[MLB 복귀]</b> ${p.name}은 FA 최저 기준(C-) 미달로 시장에 등록되지 않았습니다.`);
                     return;
                 }
-                const pool = S.marketPool.fa || (S.marketPool.fa = []);
-                if (!pool.some(player => player.id === p.id)) pool.push(p);
+                if (!addFAToMarket(p)) return;
                 recordPlayerMovement('MLB', 'FA 시장', [p], []);
                 logMsg(`📝 <b>[MLB FA 복귀]</b> ${p.name} → FA 시장`);
             });
@@ -2440,20 +2466,22 @@
                         p.isRookieContract = false;
                         cand.decided = true;
                     } else if (p) {
+                        const rosterIndex = roster.findIndex(player => player.id === p.id);
+                        if (rosterIndex >= 0) roster.splice(rosterIndex, 1);
                         p.isFA = isFAEligible(p);
                         p.faMarketYears = 1;
                         p.marketEnteredYear = S.currentYear + 1;
                         p.isReleased = true;
                         p.salary = Math.max(1, Math.round((Number(p.salary) || 1) * 0.8 * 2) / 2);
                         cand.decided = true;
-                        if (isFAEligible(p)) {
+                        if (isFAEligible(p) && addFAToMarket(p)) {
                             applyFADemandPremium(p);
-                            if (!Array.isArray(S.marketPool.fa)) S.marketPool.fa = [];
-                            if (!S.marketPool.fa.some(fa => fa.id === p.id)) S.marketPool.fa.push(p);
                             recordPlayerMovement(team, 'FA 시장', [p], []);
                             maybePostFaPlayerToMlb(team, p);
                         }
-                        logMsg(`🤖 <b>[AI 재계약 포기]</b> ${team} ${p.name} → FA 시장`);
+                        logMsg(isFAEligible(p)
+                            ? `🤖 <b>[AI 재계약 포기]</b> ${team} ${p.name} → FA 시장`
+                            : `🤖 <b>[AI 재계약 포기]</b> ${team} ${p.name} (FA 최저 기준 C- 미달)`);
                     }
                 });
             }
@@ -2618,9 +2646,7 @@
                 p.marketEnteredYear = S.currentYear + 1;
                 if (isFAEligible(p)) {
                     applyFADemandPremium(p);
-                    if (!Array.isArray(S.marketPool.fa)) S.marketPool.fa = [];
-                    S.marketPool.fa.push(p);
-                    recordPlayerMovement(teamName, 'FA 시장', [p], []);
+                    if (addFAToMarket(p)) recordPlayerMovement(teamName, 'FA 시장', [p], []);
                 } else {
                     p.isFA = false;
                 }
@@ -2727,6 +2753,7 @@
             logMsg('FA 1·2차 시장을 마친 뒤 새 시즌을 시작할 수 있습니다.');
             return;
         }
+        normalizeFAMarketPool();
         if (root.BGM.UI && root.BGM.UI.playChimeSound) root.BGM.UI.playChimeSound();
         C.KBO_TEAMS.forEach(autoAssignFirstTierForTeam);
         if (root.BGM.Net) root.BGM.Net.resetAllReadies();
@@ -2868,8 +2895,7 @@
                 player.marketEnteredYear = S.phase === 'OFFSEASON' ? S.currentYear + 1 : S.currentYear;
                 player.isReleased = true;
                 player.salary = Math.max(1, Math.round((Number(player.salary) || 1) * 0.8 * 2) / 2);
-                if (!Array.isArray(S.marketPool.fa)) S.marketPool.fa = [];
-                if (isFAEligible(player) && !S.marketPool.fa.some(p => p.id === player.id)) S.marketPool.fa.push(player);
+                addFAToMarket(player);
             }
         }
 
