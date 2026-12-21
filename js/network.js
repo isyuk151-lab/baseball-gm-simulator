@@ -160,6 +160,20 @@
         if (!data || !data.type) return;
         const E = root.BGM.Engine;
         const UI = root.BGM.UI;
+        const roomPlayer = data.type === 'JOIN_REQUEST'
+            ? null
+            : S.playersInRoom.find(player => player.peerId === conn.peer);
+        if (data.type !== 'JOIN_REQUEST' && !roomPlayer) return;
+
+        // A guest may only submit actions for the club assigned to that connection.
+        // This keeps a stale or modified client from changing another player's roster.
+        if (data.type.startsWith('ACTION_') && data.teamName !== roomPlayer?.teamName) {
+            sendSafe(conn, {
+                type: 'ACTION_REJECTED',
+                message: `내 구단(${roomPlayer.teamName})에 대한 요청만 처리할 수 있습니다.`
+            });
+            return;
+        }
 
         switch (data.type) {
             case 'JOIN_REQUEST': {
@@ -181,11 +195,9 @@
                 break;
             }
             case 'TOGGLE_READY': {
-                const p = S.playersInRoom.find(x => x.peerId === data.peerId);
-                if (p) {
-                    p.isSeasonReady = !!data.ready;
-                    broadcastGameState();
-                }
+                if (data.peerId !== conn.peer) return;
+                roomPlayer.isSeasonReady = !!data.ready;
+                broadcastGameState();
                 break;
             }
             case 'ACTION_ROSTER_UPDATE': {
@@ -248,11 +260,16 @@
     function handleGuestReceivedData(data) {
         if (!data || !data.type) return;
         const UI = root.BGM.UI;
+        const E = root.BGM.Engine;
 
         switch (data.type) {
             case 'JOIN_ACCEPTED': {
                 if (data.assignedTeam) S.myTeamName = data.assignedTeam;
                 UI.toast(`${S.myTeamName} 구단으로 입장했습니다!`, 'success');
+                break;
+            }
+            case 'ACTION_REJECTED': {
+                UI.toast(data.message || '내 구단에 대한 요청만 처리할 수 있습니다.', 'error');
                 break;
             }
             case 'LOBBY_UPDATE': {
@@ -262,7 +279,14 @@
             }
             case 'GAME_STATE_UPDATE': {
                 document.getElementById('start-modal').style.display = 'none';
+                // The host's snapshot describes shared league state. Keep this guest's
+                // locally assigned club so every client controls its own selected team.
+                const localTeamName = S.myTeamName;
                 U.migrateAndApplyState(data.state);
+                if (C.TEAM_MARKET_SIZES[localTeamName]) {
+                    S.myTeamName = localTeamName;
+                    S.salaryCap = C.TEAM_MARKET_SIZES[localTeamName].baseCap;
+                }
                 E.ensureOverseasKoreans();
                 UI.updateUI();
                 break;
