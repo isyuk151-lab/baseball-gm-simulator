@@ -970,6 +970,7 @@
         player.faMarketYears = 1;
         player.marketEnteredYear = S.phase === 'OFFSEASON' ? S.currentYear + 1 : S.currentYear;
         player.isReleased = true;
+        player.faDemandAdjusted = true;
         player.salary = Math.max(1, Math.round((Number(player.salary) || 1) * 0.8 * 2) / 2);
         addFAToMarket(player);
         return true;
@@ -2102,6 +2103,11 @@
                     S.marketPool.fa = pool.filter(p => p.id !== player.id);
                     player.isFA = true;
                     player.contractYears = player.age >= 33 ? 2 : U.randInt(2, 4);
+                    player.isRookieContract = false;
+                    player.rookieContractLength = 0;
+                    player.rookieSeasonsCompleted = 0;
+                    player.isReleased = false;
+                    player.faDemandAdjusted = false;
                     player.tier = 1;
                     recordTeamChange(player, team, S.currentYear);
                     roster.push(player);
@@ -2158,6 +2164,11 @@
             p.isFA = true;
             p.salary = selected.salary;
             if (!p.isReleased || (Number(p.contractYears) || 0) <= 0) p.contractYears = selected.years;
+            p.isRookieContract = false;
+            p.rookieContractLength = 0;
+            p.rookieSeasonsCompleted = 0;
+            p.isReleased = false;
+            p.faDemandAdjusted = false;
         }
 
         if (marketType === 'fa') S.marketPool.fa = pool.filter(player => player.id !== p.id);
@@ -2229,15 +2240,19 @@
         if (idx < 0 || roster[idx].isForeign || roster[idx].isFA || !roster[idx].isRookieContract || !(Number(roster[idx].contractYears) > 0 && Number(roster[idx].contractYears) <= 7)) return;
         const p = roster.splice(idx, 1)[0];
         p.isReleased = true;
+        p.faDemandAdjusted = true;
         p.isFA = isFAEligible(p);
         p.faMarketYears = 1;
         p.marketEnteredYear = S.phase === 'OFFSEASON' ? S.currentYear + 1 : S.currentYear;
         p.salary = Math.max(1, Math.round((Number(p.salary) || 1) * 0.8 * 2) / 2);
-        if (p.isFA) {
-            if (addFAToMarket(p)) maybePostFaPlayerToMlb(teamName, p);
+        const enteredFA = p.isFA && addFAToMarket(p);
+        if (enteredFA) {
+            maybePostFaPlayerToMlb(teamName, p);
+            recordPlayerMovement(teamName, 'FA 시장', [p], []);
+            logMsg(`👋 <b>[선수 방출]</b> ${teamName} ${p.name} → FA 시장 (${p.salary}억 요구)`);
+        } else {
+            logMsg(`👋 <b>[선수 방출]</b> ${teamName} ${p.name} (FA 최저 기준 C- 미달)`);
         }
-        recordPlayerMovement(teamName, 'FA 시장', [p], []);
-        logMsg(`👋 <b>[선수 방출]</b> ${teamName} ${p.name} → FA 시장 (${p.salary}억 요구)`);
         if (root.BGM.Net) root.BGM.Net.broadcastGameState();
         return true;
     }
@@ -2367,8 +2382,11 @@
                     const isSevenYearDeal = Number(p.rookieContractLength) === 7;
                     if (p.rookieSeasonsCompleted >= (isSevenYearDeal ? 1 : 2)) {
                         const rookieRules = root.BGM.Economy.RULES.ROOKIE_SALARY;
-                        const rate = Math.min(rookieRules.MAX_MARKET_SALARY_RATE,
-                            rookieRules.FIRST_RAISE_RATE + Math.max(0, p.rookieSeasonsCompleted - 2) * rookieRules.YEARLY_RATE_STEP);
+                        const rate = isSevenYearDeal
+                            ? Math.min(rookieRules.SEVEN_YEAR_MAX_RATE,
+                                rookieRules.SEVEN_YEAR_START_RATE + Math.max(0, p.rookieSeasonsCompleted - 2) * rookieRules.SEVEN_YEAR_YEARLY_STEP)
+                            : Math.min(rookieRules.MAX_MARKET_SALARY_RATE,
+                                rookieRules.FIRST_RAISE_RATE + Math.max(0, p.rookieSeasonsCompleted - 2) * rookieRules.YEARLY_RATE_STEP);
                         if (isSevenYearDeal) {
                             // 7년 계약은 일반 시장가의 60~70% 범위에서 능력치·폼과 WAR 변화를 반영합니다.
                             const ratingBase = estimateSalaryAtRating((Number(p.current) || 1) + (Number(p.form) || 0));
@@ -2380,7 +2398,7 @@
                                 -rookieRules.MAX_WAR_ADJUSTMENT,
                                 rookieRules.MAX_WAR_ADJUSTMENT
                             );
-                            const adjustedRate = U.clamp(rate + warChangeRate, 0.40, rookieRules.MAX_MARKET_SALARY_RATE);
+                            const adjustedRate = U.clamp(rate + warChangeRate, 0.40, rookieRules.SEVEN_YEAR_MAX_RATE);
                             p.salary = Math.max(1, Math.round(ratingBase * adjustedRate * 2) / 2);
                             p.lastSalaryArbitrationWar = U.round1(seasonWar);
                         } else {
@@ -2464,6 +2482,10 @@
                         p.salary = aiOption.salary;
                         p.contractYears = aiOption.years;
                         p.isRookieContract = false;
+                        p.rookieContractLength = 0;
+                        p.rookieSeasonsCompleted = 0;
+                        p.isReleased = false;
+                        p.faDemandAdjusted = false;
                         cand.decided = true;
                     } else if (p) {
                         const rosterIndex = roster.findIndex(player => player.id === p.id);
@@ -2626,6 +2648,10 @@
             p.salary = opt.salary;
             p.contractYears = opt.years;
             p.isRookieContract = false;
+            p.rookieContractLength = 0;
+            p.rookieSeasonsCompleted = 0;
+            p.isReleased = false;
+            p.faDemandAdjusted = false;
             p.lastChangeReason = `📝 재계약 (${opt.label})`;
             logMsg(`📝 <b>[재계약 완료]</b> ${teamName} <b>${p.name}</b> (${opt.label})`);
         } else if (p) {
@@ -2642,20 +2668,25 @@
                 const rosterIndex = roster.findIndex(x => x.id === p.id);
                 if (rosterIndex >= 0) roster.splice(rosterIndex, 1);
                 p.isFA = true;
+                p.isReleased = true;
                 p.faMarketYears = 1;
                 p.marketEnteredYear = S.currentYear + 1;
+                let enteredFA = false;
                 if (isFAEligible(p)) {
                     applyFADemandPremium(p);
-                    if (addFAToMarket(p)) recordPlayerMovement(teamName, 'FA 시장', [p], []);
+                    enteredFA = addFAToMarket(p);
+                    if (enteredFA) recordPlayerMovement(teamName, 'FA 시장', [p], []);
                 } else {
                     p.isFA = false;
                 }
-                maybePostFaPlayerToMlb(teamName, p);
-                if (teamName === S.myTeamName && isFAEligible(p)) {
+                if (enteredFA) maybePostFaPlayerToMlb(teamName, p);
+                if (teamName === S.myTeamName && enteredFA) {
                     const faExp = Math.max(8, Math.round((Number(p.current) || 5) * 2.5 + (p.isLegend ? 8 : 0)));
                     grantGMExp(faExp, `대형 FA 보상 경험치 (${p.name}, ${U.valToGrade(p.current)})`);
                 }
-                logMsg(`👋 <b>[FA 이적 시장 진출]</b> ${teamName} ${p.name}`);
+                logMsg(enteredFA
+                    ? `👋 <b>[FA 이적 시장 진출]</b> ${teamName} ${p.name}`
+                    : `👋 <b>[FA 시장 진입 불가]</b> ${teamName} ${p.name} (C- 미만 또는 이미 등록됨)`);
             }
         }
         maybeStartOffseasonFaMarket();
@@ -2894,6 +2925,7 @@
                 player.faMarketYears = 1;
                 player.marketEnteredYear = S.phase === 'OFFSEASON' ? S.currentYear + 1 : S.currentYear;
                 player.isReleased = true;
+                player.faDemandAdjusted = true;
                 player.salary = Math.max(1, Math.round((Number(player.salary) || 1) * 0.8 * 2) / 2);
                 addFAToMarket(player);
             }

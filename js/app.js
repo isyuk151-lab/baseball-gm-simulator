@@ -255,7 +255,7 @@
         if (!p.isRookieContract || p.isFA || !(Number(p.contractYears) > 0 && Number(p.contractYears) <= 7)) {
             UI.toast('FA 선수와 7년 신인계약이 끝난 선수는 방출할 수 없습니다.', 'warn'); return;
         }
-        if (!confirm(`${p.name} 선수를 방출할까요? 계약 기간은 유지되고 요구 연봉은 20% 낮아져 FA 시장에 등록됩니다.`)) return;
+        if (!confirm(`${p.name} 선수를 방출할까요? 계약 기간은 유지됩니다. C- 이상이면 연봉 요구액을 20% 낮춰 FA 시장에 등록하고, C- 미만이면 FA 시장에 등록되지 않습니다.`)) return;
         if (S.isHost) E.releasePlayer(S.myTeamName, id);
         else Net.sendToHost({ type: 'ACTION_RELEASE_PLAYER', teamName: S.myTeamName, playerId: id });
         syncRosterAfterEdit();

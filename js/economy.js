@@ -44,9 +44,12 @@
         },
 
         ROOKIE_SALARY: {
-            FIRST_RAISE_RATE: 0.60,        // 7년 계약 시작 보수는 일반 시장가의 60%
-            YEARLY_RATE_STEP: 0.02,        // 이후 연차마다 일반 시장가 비율 +2%p
-            MAX_MARKET_SALARY_RATE: 0.70,  // 7년 계약 보수는 일반 시장가의 최대 70%
+            FIRST_RAISE_RATE: 0.15,        // 일반 신인계약 중반부터 적용하는 기본 비율
+            YEARLY_RATE_STEP: 0.125,       // 일반 신인계약 연차별 목표 비율 상승폭
+            MAX_MARKET_SALARY_RATE: 0.65,  // 일반 신인계약의 시장가 비율 상한
+            SEVEN_YEAR_START_RATE: 0.60,   // 7년 계약 시작 보수는 일반 시장가의 60%
+            SEVEN_YEAR_YEARLY_STEP: 0.02,  // 7년 계약 연차별 목표 비율 상승폭
+            SEVEN_YEAR_MAX_RATE: 0.70,     // 7년 계약 보수는 일반 시장가의 최대 70%
             WAR_ADJUSTMENT_PER_POINT: 0.07, // 전년 대비 WAR 1 차이마다 연봉 7% 조정
             MAX_WAR_ADJUSTMENT: 0.20       // WAR 변화에 따른 연봉 조정은 최대 ±20%
         },
@@ -115,7 +118,7 @@
         }
         const rules = ECONOMY.CONTRACT_BY_AGE;
         if (age <= rules.ROOKIE_7_MAX_AGE) {
-            const rookieRate = ECONOMY.ROOKIE_SALARY.FIRST_RAISE_RATE;
+            const rookieRate = ECONOMY.ROOKIE_SALARY.SEVEN_YEAR_START_RATE;
             return {
                 years: 7,
                 salary: Math.max(1, Math.round(estimateSalary(curr, false) * rookieRate * 2) / 2),

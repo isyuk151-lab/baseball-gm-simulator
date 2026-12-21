@@ -219,7 +219,10 @@
         p.peakCurrent = Math.max(Number(p.peakCurrent) || p.current, p.current);
         p.startCurrent = Number(p.startCurrent) || p.current;
         p.seasonStartCurrent = Number(p.seasonStartCurrent) || p.current;
-        p.salary = Math.max(1, Math.round(Number(p.salary) || 1));
+        const salary = Number(p.salary);
+        p.salary = Number.isFinite(salary)
+            ? (salary <= 0 ? 0 : Math.max(0.5, Math.round(salary * 2) / 2))
+            : 1;
         p.contractYears = Number.isFinite(Number(p.contractYears)) ? Number(p.contractYears) : 1;
         p.tier = p.tier === 1 ? 1 : (p.tier === 0 ? 0 : 2);
         p.teamTenure = Number(p.teamTenure) || 1;
@@ -409,7 +412,13 @@
         // Normalize all players for v1 EXP & WAR precision fields
         C.KBO_TEAMS.forEach(t => {
             if (!Array.isArray(State.allTeamRosters[t])) State.allTeamRosters[t] = [];
-            State.allTeamRosters[t].forEach(p => ensurePlayerFields(p, t));
+            State.allTeamRosters[t].forEach(p => {
+                ensurePlayerFields(p, t);
+                if ((Number(p.contractYears) || 0) > 0) {
+                    p.isReleased = false;
+                    p.faDemandAdjusted = false;
+                }
+            });
             if (Array.isArray(State.postedPlayersMap[t])) {
                 State.postedPlayersMap[t].forEach(p => ensurePlayerFields(p, t));
             }
@@ -417,8 +426,35 @@
         Object.entries(State.postedPlayersMap).forEach(([team, players]) => {
             if (!C.KBO_TEAMS.includes(team) && Array.isArray(players)) players.forEach(p => ensurePlayerFields(p, p.originTeam || ''));
         });
+        const rosterOwnerById = new Map();
+        C.KBO_TEAMS.forEach(team => {
+            (State.allTeamRosters[team] || []).forEach(player => {
+                const id = player.id;
+                const lastTeam = (player.teamHistory || []).at(-1)?.team;
+                const priority = Number(lastTeam === team) * 100 + Number((Number(player.contractYears) || 0) > 0) * 10;
+                const saved = rosterOwnerById.get(id);
+                if (!saved || priority > saved.priority) rosterOwnerById.set(id, { team, priority });
+            });
+        });
+        C.KBO_TEAMS.forEach(team => {
+            const seen = new Set();
+            State.allTeamRosters[team] = (State.allTeamRosters[team] || []).filter(player => {
+                if (rosterOwnerById.get(player.id)?.team !== team || seen.has(player.id)) return false;
+                seen.add(player.id);
+                return true;
+            });
+        });
         State.marketPool.foreign.forEach(p => ensurePlayerFields(p));
         State.marketPool.fa.forEach(p => ensurePlayerFields(p));
+        const savedFaIds = new Set(State.marketPool.fa.map(p => p.id));
+        C.KBO_TEAMS.forEach(team => {
+            State.allTeamRosters[team] = (State.allTeamRosters[team] || []).filter(player => {
+                const current = Number(player.current) || 0;
+                const faEligible = current >= 5 && (current >= (State.currentYear <= 2029 ? 5 : 6) || getExpInfo(player.exp).level >= 5);
+                const staleExpiredFaCopy = savedFaIds.has(player.id) && faEligible && (Number(player.contractYears) || 0) <= 0 && (player.isFA || player.isReleased);
+                return !staleExpiredFaCopy;
+            });
+        });
         const unavailableFaIds = new Set([
             ...C.KBO_TEAMS.flatMap(team => State.allTeamRosters[team] || []),
             ...Object.values(State.postedPlayersMap || {}).flat()

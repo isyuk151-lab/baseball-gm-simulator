@@ -81,7 +81,7 @@
             const label = team || (slot === 0 ? '대기' : '미정');
             return `<div class="bracket-team ${round.winner === team ? 'winner' : ''} ${round.loser === team ? 'loser' : ''} ${active ? 'active' : ''}"><span>${U.escHTML(label)}${round.winner === team ? ' ✓' : ''}</span>${active ? `<b>${wins}승</b>` : ''}</div>`;
         };
-        return `<div class="postseason-bracket" role="group" aria-label="와일드카드부터 한국시리즈까지 포스트시즌 대진 트리">${rounds.map(round => `<section class="bracket-round ${ps.currentRound === round.key ? 'current' : ''}"><h4>${round.title}</h4><div class="bracket-match">${teamNode(round.a, round, 0)}${teamNode(round.b, round, 1)}<i class="bracket-junction" aria-hidden="true"></i></div>${round.winner ? `<div class="bracket-result"><small>승자</small><b>${U.escHTML(round.winner)}</b></div>` : `<div class="bracket-result pending"><small>진출팀</small><b>미정</b></div>`}</section>`).join('')}</div>`;
+        return `<div class="postseason-bracket" role="group" aria-label="와일드카드부터 한국시리즈까지 포스트시즌 대진 트리">${rounds.map(round => `<section class="bracket-round ${ps.currentRound === round.key ? 'current' : ''}"><h4>${round.title}</h4><div class="bracket-match">${teamNode(round.a, round, 0)}${teamNode(round.b, round, 1)}</div>${round.winner ? `<div class="bracket-result"><small>승자</small><b>${U.escHTML(round.winner)}</b></div>` : `<div class="bracket-result pending"><small>진출팀</small><b>미정</b></div>`}</section>`).join('')}</div>`;
     }
 
     function buildPlayoffPlacementsHTML(ps = {}) {
@@ -204,7 +204,7 @@
         setText('my-team-badge', `${S.myTeamName} · ${gmName}`);
         setText('banner-rank-stat', mySt ? `${stIdx + 1}위 (${mySt.wins}승 ${mySt.losses}패 · ${winRate})` : '-');
         setText('banner-power-stat', `${pw.overallGrade} (${pw.overallNum.toFixed(1)})`);
-        setText('banner-pos-stat', `선${pw.starterGrade} 불${pw.relieverGrade} 포${pw.catcherGrade} 내${pw.infieldGrade} 외${pw.outfieldGrade}`);
+        setText('banner-pos-stat', `선발 ${pw.starterGrade} · 불펜 ${pw.relieverGrade} · 포수 ${pw.catcherGrade} · 내야수 ${pw.infieldGrade} · 외야수 ${pw.outfieldGrade}`);
         setText('banner-roster-stat', `1군 ${tier1Count}/28 · 2군 ${tier2Count}`);
         setText('gm-level-badge', `Lv.${S.gmLevel}`);
         setText('roster-count', String(roster.length));

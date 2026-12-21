@@ -1290,21 +1290,14 @@ tr:last-child td { border-bottom: none; }
 .postseason-bracket { display:grid; grid-template-columns:repeat(4,minmax(160px,1fr)); gap:30px; padding:14px 12px 18px; overflow-x:auto; }
 .finale-columns.bracket-only { grid-template-columns:minmax(0,1fr); }
 .bracket-round { position:relative; min-width:130px; }
-.bracket-round:not(:last-child) .bracket-result::after { content:''; position:absolute; top:50%; left:100%; width:30px; border-top:2px solid var(--accent-blue); }
 .bracket-round h4 { margin:0 0 8px; color:var(--accent-blue); font-size:.72rem; text-align:center; }
-.bracket-match { position:relative; display:grid; grid-template-columns:minmax(0,1fr) 18px; grid-template-rows:repeat(2,38px); align-items:center; min-height:84px; gap:8px 0; }
-.bracket-team { position:relative; display:flex; justify-content:space-between; align-items:center; gap:5px; min-width:0; min-height:34px; padding:7px 9px; border:1px solid var(--border-color); border-radius:8px; background:var(--surface-card); color:var(--text-muted); font-size:.72rem; }
-.bracket-team:nth-child(1) { grid-column:1; grid-row:1; }
-.bracket-team:nth-child(2) { grid-column:1; grid-row:2; }
-.bracket-team::after { content:''; position:absolute; top:50%; right:-18px; width:18px; border-top:2px solid var(--accent-blue); }
-.bracket-junction { z-index:1; grid-column:2; grid-row:1 / span 2; justify-self:start; align-self:center; height:46px; border-left:2px solid var(--accent-blue); }
-.bracket-match::after { content:''; position:absolute; top:50%; right:9px; bottom:0; border-left:2px solid var(--accent-blue); }
+.bracket-match { display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:repeat(2,38px); align-items:center; min-height:84px; gap:8px; }
+.bracket-team { display:flex; justify-content:space-between; align-items:center; gap:5px; min-width:0; min-height:34px; padding:7px 9px; border:1px solid var(--border-color); border-radius:8px; background:var(--surface-card); color:var(--text-muted); font-size:.72rem; }
 .bracket-team.winner { border-color:var(--accent-green); background:var(--accent-green-soft); color:var(--text-dark); font-weight:800; }
 .bracket-team.loser { opacity:.65; }
 .bracket-team.active { outline:2px solid var(--accent-gold); outline-offset:1px; }
 .bracket-team b { color:var(--accent-blue); font-size:.66rem; white-space:nowrap; }
 .bracket-result { position:relative; display:flex; flex-direction:column; align-items:center; gap:2px; width:82%; min-height:42px; margin:14px auto 0; padding:6px; border:1px solid var(--accent-green); border-radius:8px; background:var(--accent-green-soft); color:var(--text-dark); text-align:center; }
-.bracket-result::before { content:''; position:absolute; bottom:100%; left:50%; height:14px; border-left:2px solid var(--accent-blue); }
 .bracket-result small { color:var(--text-muted); font-size:.59rem; font-weight:700; }
 .bracket-result b { font-size:.72rem; }
 .bracket-result.pending { border-style:dashed; border-color:var(--border-color); background:var(--surface-muted); color:var(--text-muted); }
