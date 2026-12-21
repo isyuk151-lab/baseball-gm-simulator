@@ -192,6 +192,29 @@
         UI.renderSettings();
     }
 
+    function changeManagedTeam() {
+        const teamName = $('settings-team-select')?.value;
+        if (!teamName || !C.KBO_TEAMS.includes(teamName)) return;
+        if (teamName === S.myTeamName) {
+            UI.toast('이미 담당 중인 구단입니다.', 'info');
+            return;
+        }
+        if (S.isSingleMode) {
+            S.myTeamName = teamName;
+            S.salaryCap = C.TEAM_MARKET_SIZES[teamName].baseCap;
+            S.viewingTeamName = teamName;
+            UI.updateUI();
+            UI.toast(`${teamName}으로 구단을 변경했습니다.`, 'success');
+            return;
+        }
+        if (!Net.requestTeamChange(teamName)) {
+            if (!S.isHost) UI.toast('방장에게 구단 변경 요청을 보내지 못했습니다.', 'error');
+            return;
+        }
+        if (S.isHost) UI.toast(`${teamName}으로 담당 구단을 변경했습니다.`, 'success');
+        UI.updateUI();
+    }
+
     // ─── Roster Actions ─────────────────────────────────────────
     function syncRosterAfterEdit() {
         if (S.isHost) Net.broadcastGameState();
@@ -595,6 +618,7 @@
         updateSoundVolume,
         setSeasonPresentationEnabled,
         setDebugMode,
+        changeManagedTeam,
         toggleTier,
         toggleLockTier2,
         toggleTradeProtection,

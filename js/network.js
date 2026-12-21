@@ -62,6 +62,24 @@
         return sendSafe(S.hostConn, payload);
     }
 
+    function requestTeamChange(teamName) {
+        if (!C.KBO_TEAMS.includes(teamName)) return false;
+        if (!S.isHost) return sendToHost({ type: 'CHANGE_TEAM_REQUEST', teamName });
+
+        const hostPlayer = S.playersInRoom.find(player => player.peerId === S.myPeerId || player.isHost);
+        if (!hostPlayer) return false;
+        if (S.playersInRoom.some(player => player !== hostPlayer && player.teamName === teamName)) {
+            if (root.BGM.UI && root.BGM.UI.toast) root.BGM.UI.toast('이미 다른 단장이 맡고 있는 구단입니다.', 'error');
+            return false;
+        }
+        hostPlayer.teamName = teamName;
+        S.myTeamName = teamName;
+        S.salaryCap = C.TEAM_MARKET_SIZES[teamName].baseCap;
+        resetAllReadies();
+        broadcastGameState();
+        return true;
+    }
+
     function resetAllReadies() {
         S.playersInRoom.forEach(p => { p.isSeasonReady = false; });
         S.mySeasonReady = false;
@@ -176,11 +194,31 @@
         }
 
         switch (data.type) {
+            case 'CHANGE_TEAM_REQUEST': {
+                const nextTeam = data.teamName;
+                if (!C.KBO_TEAMS.includes(nextTeam)) {
+                    sendSafe(conn, { type: 'TEAM_CHANGE_RESULT', ok: false, message: '선택한 구단을 찾을 수 없습니다.' });
+                    break;
+                }
+                if (S.playersInRoom.some(player => player.peerId !== conn.peer && player.teamName === nextTeam)) {
+                    sendSafe(conn, { type: 'TEAM_CHANGE_RESULT', ok: false, message: '이미 다른 단장이 맡고 있는 구단입니다.' });
+                    break;
+                }
+                roomPlayer.teamName = nextTeam;
+                resetAllReadies();
+                sendSafe(conn, { type: 'TEAM_CHANGE_RESULT', ok: true, teamName: nextTeam });
+                broadcastGameState();
+                break;
+            }
             case 'JOIN_REQUEST': {
-                const taken = new Set(S.playersInRoom.map(p => p.teamName));
-                let assignedTeam = data.teamName;
-                if (taken.has(assignedTeam)) {
-                    assignedTeam = C.KBO_TEAMS.find(t => !taken.has(t)) || data.teamName;
+                const taken = new Set(S.playersInRoom.map(player => player.teamName));
+                const requestedTeam = C.KBO_TEAMS.includes(data.teamName) ? data.teamName : '';
+                const assignedTeam = requestedTeam && !taken.has(requestedTeam)
+                    ? requestedTeam
+                    : C.KBO_TEAMS.find(team => !taken.has(team));
+                if (!assignedTeam) {
+                    sendSafe(conn, { type: 'JOIN_REJECTED', message: '빈 구단이 없습니다. 현재 방은 최대 10명까지 참여할 수 있습니다.' });
+                    break;
                 }
                 S.playersInRoom = S.playersInRoom.filter(p => p.peerId !== data.peerId);
                 S.playersInRoom.push({
@@ -268,6 +306,22 @@
                 UI.toast(`${S.myTeamName} 구단으로 입장했습니다!`, 'success');
                 break;
             }
+            case 'JOIN_REJECTED': {
+                UI.toast(data.message || '방에 입장하지 못했습니다.', 'error');
+                try { S.peer?.destroy(); } catch (_) {}
+                break;
+            }
+            case 'TEAM_CHANGE_RESULT': {
+                if (data.ok && C.KBO_TEAMS.includes(data.teamName)) {
+                    S.myTeamName = data.teamName;
+                    S.salaryCap = C.TEAM_MARKET_SIZES[data.teamName].baseCap;
+                    UI.toast(`${data.teamName}으로 담당 구단을 변경했습니다.`, 'success');
+                } else {
+                    UI.toast(data.message || '구단 변경에 실패했습니다.', 'error');
+                }
+                UI.updateUI();
+                break;
+            }
             case 'ACTION_REJECTED': {
                 UI.toast(data.message || '내 구단에 대한 요청만 처리할 수 있습니다.', 'error');
                 break;
@@ -313,6 +367,7 @@
         broadcastGameState,
         broadcastLobbyState,
         sendToHost,
+        requestTeamChange,
         resetAllReadies,
         initHost,
         initGuest

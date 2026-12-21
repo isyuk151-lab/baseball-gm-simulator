@@ -1274,6 +1274,20 @@
         if (toggle) toggle.checked = S.seasonPresentationEnabled !== false;
         const debugToggle = $('settings-debug-mode');
         if (debugToggle) debugToggle.checked = !!S.debugMode;
+
+        const teamCard = $('settings-team-change-card');
+        const teamSelect = $('settings-team-select');
+        const teamStatus = $('settings-team-change-status');
+        const roomPlayers = S.playersInRoom || [];
+        const inMultiplayer = !S.isSingleMode && roomPlayers.length > 0;
+        if (teamCard) teamCard.style.display = inMultiplayer ? '' : 'none';
+        if (inMultiplayer && teamSelect) {
+            const occupied = new Set(roomPlayers.filter(player => player.teamName !== S.myTeamName).map(player => player.teamName));
+            const options = C.KBO_TEAMS.filter(team => !occupied.has(team));
+            teamSelect.innerHTML = options.map(team => `<option value="${U.escHTML(team)}">${U.escHTML(team)}${team === S.myTeamName ? ' · 현재' : ''}</option>`).join('');
+            teamSelect.value = options.includes(S.myTeamName) ? S.myTeamName : (options[0] || '');
+            if (teamStatus) teamStatus.textContent = `현재 담당 구단: ${S.myTeamName} · 다른 단장이 맡은 구단은 목록에서 제외됩니다.`;
+        }
     }
 
     function updateUI() {
