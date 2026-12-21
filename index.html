@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>KBO 단장 시뮬레이터 v3.0</title>
+    <link rel="stylesheet" href="styles.css" />
+</head>
+<body data-theme="light">
+
+    <!-- 시작 로비 모달 -->
+    <div id="start-modal" class="modal-overlay">
+        <div class="modal-content">
+            <h2>⚾ KBO 단장 시뮬레이터 <span class="version-pill">v3.0</span></h2>
+            <p class="modal-subtitle">실제 KBO 로스터 · 경험치(노련함) · 시상식 · 스카우팅 리포트</p>
+
+            <div id="lobby-setup-area">
+                <label class="modal-label" for="input-gm-name">단장 닉네임</label>
+                <input type="text" id="input-gm-name" class="modal-input" placeholder="예: 야구천재" maxlength="16" style="margin-bottom:12px;" />
+
+                <label class="modal-label" for="select-team">구단 선택</label>
+                <select id="select-team" class="modal-input" style="margin-bottom:10px;" onchange="BGM.App.onSelectTeamChange()"></select>
+                <div id="lobby-team-info" class="lobby-team-info"></div>
+
+                <button class="btn btn-success btn-lg" onclick="BGM.App.startSingleGame()">⚾ 싱글플레이 시작</button>
+
+                <div class="modal-divider">또는 친구와 실시간 멀티플레이 (PeerJS P2P)</div>
+                <div style="display:flex; gap:8px;">
+                    <button class="btn" style="flex:1;" onclick="BGM.App.hostMultiGame()">👑 방 만들기 (Host)</button>
+                    <button class="btn btn-purple" style="flex:1;" onclick="BGM.App.showJoinInput()">🚪 방 참여 (Guest)</button>
+                </div>
+
+                <div id="join-box" style="display:none; margin-top:10px;">
+                    <div class="join-row">
+                        <input type="text" id="input-room-code" class="modal-input" placeholder="6자리 방 코드" maxlength="10" style="text-transform:uppercase;" />
+                        <button class="btn btn-info" style="white-space:nowrap;" onclick="BGM.App.joinMultiGame()">입장</button>
+                    </div>
+                </div>
+
+                <div class="modal-divider">세이브 파일 이어하기 (.json)</div>
+                <input type="file" accept=".json,application/json" onchange="BGM.App.loadGameFile(this)" style="font-size:0.8rem;" />
+            </div>
+
+            <div id="lobby-waiting-area" style="display:none;">
+                <div class="room-box">
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <span style="font-weight:700;">방 코드 (클릭 복사)</span>
+                        <span id="room-code-text" class="room-code-display" onclick="BGM.App.copyRoomCode()">------</span>
+                    </div>
+                    <div style="margin-top:10px; font-size:0.82rem; font-weight:700;">접속 중인 단장</div>
+                    <div id="connected-players-list"></div>
+                </div>
+                <button id="start-game-btn" class="btn btn-success btn-lg" onclick="BGM.App.startMultiGame()">🚀 멀티 시즌 개막하기</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 선수 약력(Bio) 모달 -->
+    <div id="player-bio-pip" class="bio-pip-overlay" onclick="if(event.target===this) BGM.UI.closePlayerBioModal()">
+        <div class="bio-pip-card">
+            <div class="bio-pip-header">
+                <span id="bio-header-title">선수 상세 리포트</span>
+                <button class="btn btn-xs btn-danger" onclick="BGM.UI.closePlayerBioModal()">✕ 닫기</button>
+            </div>
+            <div id="bio-pip-body" class="bio-pip-body"></div>
+        </div>
+    </div>
+
+    <!-- 도움말 모달 -->
+    <div id="help-modal" class="modal-overlay" style="display:none;" onclick="if(event.target===this) BGM.App.closeHelp()">
+        <div class="modal-content" style="max-width:500px; text-align:left;">
+            <h2 id="help-modal-title" style="margin-bottom:10px;">도움말</h2>
+            <div id="help-modal-body" style="font-size:0.86rem; color:var(--text-dark); margin-bottom:16px;"></div>
+            <button class="btn btn-lg" onclick="BGM.App.closeHelp()">확인</button>
+        </div>
+    </div>
+
+    <!-- 메인 컨테이너 -->
+    <div class="container">
+        <div class="top-info-banner">
+            <div class="banner-row">
+                <div class="banner-group">
+                    <span class="banner-brand">⚾ KBO 단장 시뮬레이터 v3.0</span>
+                    <span id="header-room-badge" class="room-badge" style="display:none;"></span>
+                    <span class="banner-stat"><b id="current-year">2027년</b></span>
+                    <span class="banner-stat" id="my-team-badge">삼성 라이온즈</span>
+                    <span class="banner-stat">순위 <b id="banner-rank-stat">-</b></span>
+                </div>
+                <div class="banner-group">
+                    <span class="banner-stat">단장 <b id="gm-level-badge">Lv.1</b></span>
+                    <button id="banner-advance-btn" class="banner-advance-btn" onclick="BGM.App.advanceFromBanner()">▶ 1분기 진행</button>
+                    <button id="current-phase-badge" class="banner-phase-btn" onclick="BGM.App.toggleSeasonReady()" title="클릭하여 진행 준비 상태 변경">1분기 준비 · ❌ 대기</button>
+                </div>
+            </div>
+            <div class="banner-row">
+                <div class="banner-group">
+                    <span class="banner-stat">팀 전력 <b id="banner-power-stat">-</b></span>
+                    <span class="banner-stat" id="banner-pos-stat">선- 불- 포- 내- 외-</span>
+                    <span class="banner-stat" id="banner-roster-stat">1군 0/28 · 2군 0</span>
+                </div>
+                <div class="banner-group">
+                    <span class="banner-stat">샐러리캡 <b id="total-salary">0 / 120억</b></span>
+                    <span class="banner-stat gold">단장 EXP <b id="banner-gm-exp-stat">0/50</b></span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 6개 슬림 탭 -->
+        <nav class="main-nav">
+            <button class="nav-btn active" data-tab="roster" onclick="BGM.App.switchTab('roster')">👥 선수단 (<span id="roster-count">0</span>)</button>
+            <button class="nav-btn" data-tab="acquire" onclick="BGM.App.switchTab('acquire')">🔄 영입</button>
+            <button class="nav-btn" data-tab="season" onclick="BGM.App.switchTab('season')">⚾ 시즌</button>
+            <button class="nav-btn" data-tab="leaderboard" onclick="BGM.App.switchTab('leaderboard')">📊 리더보드</button>
+            <button class="nav-btn" data-tab="history" onclick="BGM.App.switchTab('history')">📜 역사</button>
+            <button class="nav-btn" data-tab="settings" onclick="BGM.App.switchTab('settings')">⚙️ 설정</button>
+        </nav>
+
+        <!-- 1. 선수단 탭 -->
+        <section id="roster" class="tab-content active">
+            <div class="toolbar-row">
+                <div class="sub-nav">
+                    <button class="pos-filter active" onclick="BGM.App.filterRoster('ALL', this)">전체</button>
+                    <button class="pos-filter" onclick="BGM.App.filterRoster('1군', this)">1군 (28)</button>
+                    <button class="pos-filter" onclick="BGM.App.filterRoster('2군', this)">2군</button>
+                    <button class="pos-filter" onclick="BGM.App.filterRoster('선발', this)">선발</button>
+                    <button class="pos-filter" onclick="BGM.App.filterRoster('불펜', this)">불펜</button>
+                    <button class="pos-filter" onclick="BGM.App.filterRoster('포수', this)">포수</button>
+                    <button class="pos-filter" onclick="BGM.App.filterRoster('내야수', this)">내야</button>
+                    <button class="pos-filter" onclick="BGM.App.filterRoster('외야수', this)">외야</button>
+                    <button class="pos-filter" onclick="BGM.App.filterRoster('MLB', this)">🌎 MLB</button>
+                    <select id="roster-team-select" class="select-sm" onchange="BGM.App.onRosterTeamChange(this.value)" title="다른 구단 로스터 보기">
+                        <option value="">내 구단</option>
+                    </select>
+                </div>
+                <div style="display:flex; gap:6px; align-items:center;">
+                    <button class="btn btn-xs btn-warning" onclick="BGM.App.autoAssignFirstTier()">⚡ 선수단 최적화</button>
+                    <input type="text" class="search-input" placeholder="이름/포지션 검색..." oninput="BGM.App.onRosterSearch(this.value)" />
+                </div>
+            </div>
+
+            <div class="table-responsive">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>구분 (슬롯)</th>
+                            <th>포지션</th>
+                            <th>이름</th>
+                            <th>나이 (근속)</th>
+                            <th>능력치 <button class="sort-btn" data-sort="current" onclick="BGM.App.toggleRosterSort('current')">▲▼</button></th>
+                            <th>경험치 <button class="sort-btn" data-sort="exp" onclick="BGM.App.toggleRosterSort('exp')">▲▼</button></th>
+                            <th>잠재력 <button class="sort-btn" data-sort="potential" onclick="BGM.App.toggleRosterSort('potential')">▲▼</button></th>
+                            <th>시즌 WAR <button class="sort-btn" data-sort="warSeason" onclick="BGM.App.toggleRosterSort('warSeason')">▲▼</button></th>
+                            <th>연봉 / 계약 <button class="sort-btn" data-sort="salary" onclick="BGM.App.toggleRosterSort('salary')">▲▼</button></th>
+                            <th>보호</th>
+                            <th>엔트리 관리</th>
+                        </tr>
+                    </thead>
+                    <tbody id="roster-list"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- 2. 영입 통합 탭 -->
+        <section id="acquire" class="tab-content">
+            <div class="sub-nav acq-sub-nav">
+                <button id="acq-btn-foreign" class="active" onclick="BGM.App.switchAcqSubTab('foreign')">🌍 외국인 용병 (3명)</button>
+                <button id="acq-btn-aiTrade" onclick="BGM.App.switchAcqSubTab('aiTrade')">🤝 AI 트레이드</button>
+                <button id="acq-btn-myTrade" onclick="BGM.App.switchAcqSubTab('myTrade')">🔄 내 선수 트레이드</button>
+                <button id="acq-btn-offseason" onclick="BGM.App.switchAcqSubTab('offseason')">📋 오프시즌 · FA</button>
+            </div>
+
+            <!-- 2-1. 외국인 용병 -->
+            <div id="acq-foreign-view">
+                <div class="draft-order-banner" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                    <span id="foreign-order-text"></span>
+                    <button id="foreign-pass-btn" class="btn btn-xs btn-danger" onclick="BGM.App.passMarket('foreign')">✋ 영입 포기</button>
+                </div>
+                <div class="table-responsive">
+                    <table>
+                        <thead><tr><th>포지션</th><th>이름</th><th>나이</th><th>능력치</th><th>경험치(노련함)</th><th>잠재력</th><th>연봉</th><th>계약</th><th>영입</th></tr></thead>
+                        <tbody id="foreign-market-list"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 2-3. AI 트레이드 -->
+            <div id="acq-aiTrade-view" style="display:none;">
+                <div class="section-header" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <h2>🤝 AI 구단 트레이드 제안서 (분기당 최대 4장)</h2>
+                    <button id="decline-all-trades-btn" class="btn btn-sm btn-danger" onclick="BGM.App.declineAllTrades()">✋ 영입 포기 · 시즌으로</button>
+                </div>
+                <div id="trade-block-container"></div>
+            </div>
+
+            <!-- 2-4. 내 선수 트레이드 -->
+            <div id="acq-myTrade-view" style="display:none;">
+                <div class="section-header">
+                    <h2>🔄 내 선수 트레이드 블록 (연 1회 · AI 구단 전용)</h2>
+                    <div id="my-trade-status-badge"></div>
+                </div>
+                <div class="mytrade-layout">
+                    <div class="mytrade-left">
+                        <div class="sub-nav" style="margin-bottom:10px;">
+                            <button class="mytrade-filter active" onclick="BGM.App.filterMyTradeRoster('ALL', this)">전체</button>
+                            <button class="mytrade-filter" onclick="BGM.App.filterMyTradeRoster('선발', this)">선발</button>
+                            <button class="mytrade-filter" onclick="BGM.App.filterMyTradeRoster('불펜', this)">불펜</button>
+                            <button class="mytrade-filter" onclick="BGM.App.filterMyTradeRoster('포수', this)">포수</button>
+                            <button class="mytrade-filter" onclick="BGM.App.filterMyTradeRoster('내야수', this)">내야</button>
+                            <button class="mytrade-filter" onclick="BGM.App.filterMyTradeRoster('외야수', this)">외야</button>
+                        </div>
+                        <div class="table-responsive" style="max-height:480px; overflow-y:auto;">
+                            <table style="min-width:560px;">
+                                <thead>
+                                    <tr><th>선택</th><th>포지션</th><th>이름</th><th>나이</th><th>능력</th><th>잠재력</th><th>계약</th><th>연봉</th><th>가치</th></tr>
+                                </thead>
+                                <tbody id="my-trade-roster-list"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="mytrade-right">
+                        <div id="my-trade-selected-banner" class="notice-box" style="display:none; margin-bottom:0;">
+                            <div id="my-trade-selected-info"></div>
+                        </div>
+                        <div id="trade-block-offers-container"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2-5. 오프시즌 -->
+            <div id="acq-offseason-view" style="display:none;">
+                <div id="fa-market-stage" class="section-block" style="display:none;">
+                    <div class="section-header"><h2 id="fa-market-title">✍️ 자유계약 시장</h2></div>
+                    <div class="draft-order-banner" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                        <span id="fa-order-text"></span>
+                        <button id="fa-pass-btn" class="btn btn-xs btn-danger" onclick="BGM.App.passMarket('fa')">✋ 영입 포기</button>
+                    </div>
+                    <div class="table-responsive">
+                        <table>
+                            <thead><tr><th>포지션</th><th>이름</th><th>나이</th><th>능력치</th><th>경험치(노련함)</th><th>잠재력</th><th>연봉</th><th>계약</th><th>영입 선택</th></tr></thead>
+                            <tbody id="fa-market-list"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div id="offseason-work-stage">
+                    <div id="offseason-posting-stage" class="section-block">
+                        <div class="section-header"><h2>🌎 MLB 포스팅 요청</h2></div>
+                        <div id="posting-requests-container"></div>
+                    </div>
+                    <div id="offseason-resign-stage" class="section-block">
+                        <div class="section-header"><h2>2. 만료 선수 재계약 협상</h2></div>
+                        <div class="table-responsive">
+                            <table>
+                                <thead><tr><th>포지션</th><th>이름</th><th>나이</th><th>능력</th><th>잠재력</th><th>계약 선택지</th></tr></thead>
+                                <tbody id="resign-list"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div id="offseason-draft-stage" class="section-block">
+                        <div class="section-header"><h2>1. 신인 드래프트 · 전체 40명</h2></div>
+                        <div class="draft-order-banner" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+                            <span id="draft-picks-status"></span>
+                            <span>전 구단 4라운드 · 전년도 순위 역순</span>
+                            <button id="draft-pass-btn" class="btn btn-xs btn-outline" onclick="BGM.App.passDraft()">이번 지명 포기</button>
+                        </div>
+                        <div class="draft-filter-bar">
+                            <label>포지션
+                                <select id="draft-position-filter" class="select-sm" onchange="BGM.App.filterDraftPosition(this.value)">
+                                    <option value="ALL">전체</option>
+                                    <option value="선발">선발</option><option value="불펜">불펜</option><option value="포수">포수</option><option value="내야수">내야수</option><option value="외야수">외야수</option>
+                                </select>
+                            </label>
+                            <label>정렬
+                                <select id="draft-sort-field" class="select-sm" onchange="BGM.App.setDraftSortField(this.value)">
+                                    <option value="position">포지션</option><option value="age">나이</option><option value="current">현재 능력</option><option value="potential">잠재 능력</option>
+                                </select>
+                            </label>
+                            <button id="draft-sort-order" class="btn btn-xs btn-outline" onclick="BGM.App.toggleDraftSortOrder()">오름차순 ↑</button>
+                        </div>
+                        <div class="table-responsive">
+                            <table>
+                                <thead><tr><th>포지션</th><th>이름</th><th>나이</th><th>능력</th><th>잠재력 (추정 구간)</th><th>계약금</th><th>지명</th></tr></thead>
+                                <tbody id="draft-list"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="notice-box" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px;">
+                        <span id="offseason-progress-status">오프시즌 미결정 항목을 확인합니다.</span>
+                        <button id="advance-fa-market-btn" class="btn btn-info" onclick="BGM.Engine.advanceOffseasonToFa()">다음 오프시즌 단계</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 3. 시즌 통합 탭 (진행 + 순위 + WAR 리더보드) -->
+        <section id="season" class="tab-content">
+            <div class="notice-box" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                <div>
+                    <b>👥 단장 준비 현황</b>
+                    <div id="season-ready-status-list" style="margin-top:5px; display:flex; gap:6px; flex-wrap:wrap;"></div>
+                </div>
+                <button class="btn btn-sm btn-warning" onclick="BGM.App.toggleSeasonReady()">✋ 준비 변경</button>
+            </div>
+
+            <div class="season-step-banner">
+                <div>
+                    <div id="banner-phase-title" class="banner-title">📌 1분기 준비 중 (1~36G)</div>
+                    <div id="banner-power-line" class="banner-power"></div>
+                    <div id="banner-phase-desc" class="banner-desc">아래 버튼을 눌러 시즌을 진행하세요.</div>
+                </div>
+            </div>
+
+            <div id="season-finale-panel" class="section-block season-finale-panel" style="display:none;">
+                <div class="finale-heading">
+                    <div><div class="finale-kicker">THE SEASON BOOK</div><h2>시즌의 마지막 장</h2><p>포스트시즌은 끝났습니다. 올해의 영광을 확인하세요.</p></div>
+                    <button class="btn btn-sm btn-outline" onclick="BGM.UI.openSeasonSummary()">전체 결산</button>
+                </div>
+                <div class="finale-columns">
+                    <div id="season-playoff-result" class="finale-playoff-card"></div>
+                    <div class="finale-award-card">
+                        <div id="season-award-reveal" class="finale-award-reveal"></div>
+                        <div class="finale-reveal-actions">
+                            <button id="season-award-reveal-btn" class="btn btn-warning finale-reveal-btn" onclick="BGM.UI.revealSeasonAward()">골든글러브 발표</button>
+                            <button id="season-award-skip-btn" class="btn btn-sm btn-outline" onclick="BGM.UI.skipSeasonAwards()">연출 건너뛰기</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="season-actions">
+                <button id="sim-q1-btn" class="btn" onclick="BGM.Engine.simulateQuarter(1)">1. 1분기 (1~36G)</button>
+                <button id="sim-q2-btn" class="btn" onclick="BGM.App.advanceFromBanner()" disabled>2. 2분기 (37~72G)</button>
+                <button id="sim-q3-btn" class="btn" onclick="BGM.App.advanceFromBanner()" disabled>3. 3분기 (73~108G)</button>
+                <button id="ps-btn" class="btn btn-purple" onclick="BGM.Engine.advancePostseason()" disabled>🏆 포스트시즌</button>
+                <button id="next-year-btn" class="btn btn-success" onclick="BGM.Engine.prepareOffseason()" disabled>오프시즌 진입</button>
+                <button id="start-new-season-btn" class="btn btn-info" onclick="BGM.Engine.startNextSeason()" disabled>다음 시즌 개막</button>
+            </div>
+
+            <div class="section-block">
+                <div class="section-header"><h3>📝 시즌 진행 로그</h3></div>
+                <div id="game-log" class="log-box"></div>
+            </div>
+
+            <div class="section-block">
+                <div class="section-header"><h3>🏆 리그 순위표</h3></div>
+                <div class="table-responsive">
+                    <table>
+                        <thead><tr><th>순위</th><th>팀명</th><th>담당자</th><th>팀 전력</th><th>연봉 / 캡</th><th>승</th><th>패</th><th>무</th><th>승률</th></tr></thead>
+                        <tbody id="standings-list"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- 4. 리더보드 탭 (투수 왼쪽 / 타자 오른쪽) -->
+        <section id="leaderboard" class="tab-content">
+            <div class="toolbar-row">
+                <div class="sub-nav">
+                    <button class="war-metric-btn active" onclick="BGM.App.setWarMetric('season', this)">시즌 WAR</button>
+                    <button class="war-metric-btn" onclick="BGM.App.setWarMetric('career', this)">통산 WAR</button>
+                    <button class="war-metric-btn" onclick="BGM.App.setWarMetric('teamCareer', this)">팀 통산 WAR</button>
+                </div>
+                <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                    <select id="war-team-filter" class="select-sm" onchange="BGM.App.setWarTeamFilter(this.value)"><option value="ALL">전체 구단</option></select>
+                    <input type="text" class="search-input" placeholder="선수/구단 검색..." oninput="BGM.App.setWarSearch(this.value)" />
+                    <select class="select-sm" onchange="BGM.App.setWarLimit(this.value)">
+                        <option value="20" selected>TOP 20</option>
+                        <option value="30">TOP 30</option>
+                        <option value="50">TOP 50</option>
+                    </select>
+                </div>
+            </div>
+            <div id="war-team-circles" style="display:none;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;"></div>
+            <div id="war-player-leaderboards" class="split-leaderboard">
+                <div class="split-lb-card">
+                    <h4>⚾ 투수 WAR</h4>
+                    <div class="table-responsive">
+                        <table style="min-width:0;">
+                            <thead><tr><th>포지션</th><th>이름</th><th>소속</th><th>WAR</th></tr></thead>
+                            <tbody id="war-pitcher-list"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="split-lb-card">
+                    <h4>🏏 타자 WAR</h4>
+                    <div class="table-responsive">
+                        <table style="min-width:0;">
+                            <thead><tr><th>포지션</th><th>이름</th><th>소속</th><th>WAR</th></tr></thead>
+                            <tbody id="war-batter-list"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 4. 역사 탭 -->
+        <section id="history" class="tab-content">
+            <div class="sub-nav acq-sub-nav">
+                <button id="hist-btn-seasons" class="active" onclick="BGM.App.switchHistorySubTab('seasons')">🏆 시즌별 순위표</button>
+                <button id="hist-btn-awards" onclick="BGM.App.switchHistorySubTab('awards')">🏅 시상식 (MVP·신인왕·GG)</button>
+                <button id="hist-btn-stats" onclick="BGM.App.switchHistorySubTab('stats')">📊 구단별 통계</button>
+                <button id="hist-btn-hof" onclick="BGM.App.switchHistorySubTab('hof')">🏛️ 영구결번 / HOF / MLB</button>
+            </div>
+            <div id="history-seasons-view"><div id="history-seasons-container"></div></div>
+            <div id="history-awards-view" style="display:none;"><div id="history-awards-container"></div></div>
+            <div id="history-stats-view" style="display:none;">
+                <div class="table-responsive">
+                    <table>
+                        <thead><tr><th>구단명</th><th>담당</th><th>누적 시즌</th><th>우승</th><th>준우승</th><th>평균 순위</th></tr></thead>
+                        <tbody id="history-stats-list"></tbody>
+                    </table>
+                </div>
+            </div>
+            <div id="history-hof-view" style="display:none;">
+                <div id="hof-legacy-bonuses-box" class="notice-box green"></div>
+                <h3 style="font-size:0.96rem; color:var(--accent-gold); margin-bottom:8px;">🥇 구단 영구결번 (팀 누적 WAR 100+)</h3>
+                <div id="hof-retired-list" class="hof-grid"></div>
+                <h3 style="font-size:0.96rem; color:var(--accent-blue); margin-bottom:8px;">🏛️ 명예의 전당 (팀 누적 WAR 50+)</h3>
+                <div id="hof-hall-list" class="hof-grid"></div>
+                <h3 style="font-size:0.96rem; color:var(--accent-purple); margin-bottom:8px;">✈️ MLB 진출 선수단</h3>
+                <div id="hof-mlb-list" class="hof-grid"></div>
+            </div>
+        </section>
+
+        <!-- 5. 설정 탭 -->
+        <section id="settings" class="tab-content">
+            <div class="section-block">
+                <div class="section-header"><h2>🎨 화면 테마</h2></div>
+                <div class="theme-grid">
+                    <button class="theme-btn" data-theme="light" onclick="BGM.App.setTheme('light')">
+                        <div class="theme-swatch" style="background:linear-gradient(90deg,#f1f5f9 50%,#2563eb 50%);"></div>라이트
+                    </button>
+                    <button class="theme-btn" data-theme="dark" onclick="BGM.App.setTheme('dark')">
+                        <div class="theme-swatch" style="background:linear-gradient(90deg,#0b1120 50%,#60a5fa 50%);"></div>다크
+                    </button>
+                    <button class="theme-btn" data-theme="stadium" onclick="BGM.App.setTheme('stadium')">
+                        <div class="theme-swatch" style="background:linear-gradient(90deg,#eef5ee 50%,#16a34a 50%);"></div>야구장 그린
+                    </button>
+                    <button class="theme-btn" data-theme="navy" onclick="BGM.App.setTheme('navy')">
+                        <div class="theme-swatch" style="background:linear-gradient(90deg,#e8eef7 50%,#1e3a8a 50%);"></div>클래식 네이비
+                    </button>
+                    <button class="theme-btn" data-theme="sunset" onclick="BGM.App.setTheme('sunset')">
+                        <div class="theme-swatch" style="background:linear-gradient(90deg,#fdf6ef 50%,#ea580c 50%);"></div>선셋 골드
+                    </button>
+                    <button class="theme-btn" data-theme="ocean" onclick="BGM.App.setTheme('ocean')">
+                        <div class="theme-swatch" style="background:linear-gradient(90deg,#ecfeff 50%,#0891b2 50%);"></div>오션 시안
+                    </button>
+                    <button class="theme-btn" data-theme="sakura" onclick="BGM.App.setTheme('sakura')">
+                        <div class="theme-swatch" style="background:linear-gradient(90deg,#fdf2f8 50%,#db2777 50%);"></div>사쿠라 핑크
+                    </button>
+                    <button class="theme-btn" data-theme="midnight" onclick="BGM.App.setTheme('midnight')">
+                        <div class="theme-swatch" style="background:linear-gradient(90deg,#09090b 50%,#818cf8 50%);"></div>미드나잇 퍼플
+                    </button>
+                    <button class="theme-btn" data-theme="retro" onclick="BGM.App.setTheme('retro')">
+                        <div class="theme-swatch" style="background:linear-gradient(90deg,#f5f0e6 50%,#2f5d62 50%);"></div>레트로 베이지
+                    </button>
+                </div>
+            </div>
+
+            <div class="card-grid">
+                <div class="trade-card">
+                    <b>🏆 시즌 결산 연출</b>
+                    <label class="setting-toggle-row">
+                        <span>수상자 발표 연출 사용</span>
+                        <input id="settings-season-presentation" type="checkbox" checked onchange="BGM.App.setSeasonPresentationEnabled(this.checked)" />
+                    </label>
+                    <small style="color:var(--text-muted);">끄면 시즌 결산에서 골든글러브와 MVP를 바로 공개합니다.</small>
+                </div>
+                <div class="trade-card">
+                    <b>🔊 효과음 설정</b>
+                    <div style="display:flex; align-items:center; gap:10px;">
+                        <input type="range" min="0" max="100" value="40" style="flex:1;" oninput="BGM.App.updateSoundVolume(this.value)" />
+                        <span id="settings-sound-vol-text" style="font-weight:800;">40%</span>
+                    </div>
+                    <button class="btn btn-sm btn-outline" onclick="BGM.App.showHelp('exp')">❓ 경험치 / 노련함 도움말</button>
+                </div>
+
+                <div class="trade-card">
+                    <b>💾 저장 / 불러오기</b>
+                    <button class="btn btn-info" onclick="BGM.App.saveGameFile()">💾 JSON 파일 저장</button>
+                    <button class="btn btn-outline" onclick="BGM.App.restoreAutoSave()">⏪ 자동 저장 복구</button>
+                    <small style="color:var(--text-muted);">진행 상황은 이 브라우저에 자동 저장됩니다. 파일 저장은 다른 기기로 옮길 때 사용하세요.</small>
+                    <input type="file" accept=".json,application/json" onchange="BGM.App.loadGameFile(this)" style="font-size:0.8rem;" />
+                </div>
+
+                <div class="trade-card">
+                    <b>🕹️ 테스트 / 치트키</b>
+                    <label class="setting-toggle-row"><span>🛠️ 디버그 모드</span><input id="settings-debug-mode" type="checkbox" onchange="BGM.App.setDebugMode(this.checked)" /></label>
+                    <small style="color:var(--text-muted);">켜면 선수 이름을 눌렀을 때 능력·성장 확률·폼 정보를 표시합니다.</small>
+                    <div class="cheat-grid">
+                        <button class="btn btn-xs btn-success" onclick="BGM.App.cheatAddCap()">💰 샐러리캡 +30억</button>
+                        <button class="btn btn-xs" onclick="BGM.App.cheatBuffTier1()">⚡ 1군 능력치 +1</button>
+                        <button class="btn btn-xs btn-warning" onclick="BGM.App.cheatBoostExp()">⭐ 1군 경험치 +250</button>
+                        <button class="btn btn-xs btn-info" onclick="BGM.App.cheatResetDeadCap()">🧹 데드캡 초기화</button>
+                        <button class="btn btn-xs btn-purple" onclick="BGM.App.cheatAddGMLevel()">🏅 단장 레벨 +1</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <div id="toast-container" class="toast-container"></div>
+    <div id="season-summary-modal" class="season-summary-overlay" style="display:none;" onclick="BGM.UI.closeSeasonSummary()">
+        <div class="season-summary-card" onclick="event.stopPropagation()">
+            <button class="season-summary-close" onclick="BGM.UI.closeSeasonSummary()">닫기</button>
+            <div id="season-summary-kicker" class="season-summary-kicker">FINAL REPORT</div>
+            <h2 id="season-summary-title"></h2>
+            <div id="season-summary-content"></div>
+        </div>
+    </div>
+    <div id="team-cap-modal" class="season-summary-overlay" style="display:none;" onclick="BGM.UI.closeTeamCapModal()">
+        <div class="season-summary-card team-cap-card" onclick="event.stopPropagation()">
+            <button class="season-summary-close" onclick="BGM.UI.closeTeamCapModal()">닫기</button>
+            <div id="team-cap-kicker" class="season-summary-kicker">TEAM FINANCE</div>
+            <h2 id="team-cap-title"></h2>
+            <div id="team-cap-content"></div>
+        </div>
+    </div>
+    <div id="star-awakening-modal" class="star-awakening-overlay" onclick="BGM.UI.closeStarAwakening()" style="display:none;">
+        <div class="star-awakening-card" onclick="event.stopPropagation()">
+            <div class="star-awakening-rays">✦ ✨ ✦</div>
+            <div class="star-awakening-title">STAR AWAKENING</div>
+            <div id="star-awakening-name" class="star-awakening-name"></div>
+            <div id="star-awakening-stats" class="star-awakening-stats"></div>
+            <button class="btn btn-warning" onclick="BGM.UI.closeStarAwakening()">확인</button>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="js/constants.js"></script>
+    <script src="js/game-rules.js"></script>
+    <script src="js/economy.js"></script>
+    <script src="js/rosters.js"></script>
+    <script src="js/state.js"></script>
+    <script src="js/ui-charts.js"></script>
+    <script src="js/engine.js"></script>
+    <script src="js/network.js"></script>
+    <script src="js/ui-render.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>
